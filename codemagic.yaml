@@ -1,0 +1,37 @@
+# Codemagic: privacy check, unit tests and debug APK of the Android app.
+# Mirrors .github/workflows/android-build.yml. No signing and no publishing here.
+workflows:
+  android-debug:
+    name: Android debug build
+    instance_type: linux_x2
+    max_build_duration: 30
+    environment:
+      java: 17
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: true
+        - pattern: main
+          include: true
+          source: false
+      cancel_previous_builds: true
+    cache:
+      cache_paths:
+        - $HOME/.gradle/caches
+        - $HOME/.gradle/wrapper
+    scripts:
+      - name: Privacy check (GDPR)
+        script: python3 tools/check_privacy.py
+      - name: Set Android SDK location
+        script: echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
+      - name: Unit tests
+        script: ./gradlew :shared:testDebugUnitTest :androidApp:testDebugUnitTest
+        test_report: "**/build/test-results/**/*.xml"
+      - name: Build debug APK
+        script: ./gradlew :androidApp:assembleDebug
+    artifacts:
+      - androidApp/build/outputs/apk/debug/*.apk
