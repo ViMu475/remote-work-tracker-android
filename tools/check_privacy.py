@@ -3,7 +3,8 @@
 
 The app processes working times of a real person. Time statements (PDF), screenshots with real data,
 backups, the state file and the .env file therefore never belong into a Git repository.
-Images are only allowed below ALLOWED_IMAGE_DIRS (launcher icons and manually reviewed test screenshots).
+Images are only allowed below ALLOWED_IMAGE_DIRS (launcher icons and manually reviewed test screenshots) and as
+README screenshots in screenshots/ (fictional demo data, PNG named NN-name.png, at most 1 MB, directly in that folder).
 
   python tools/check_privacy.py [folder]     (default: the repository root)
 
@@ -27,6 +28,20 @@ FORBIDDEN_SUFFIXES = {'.pdf', '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tif', '
                       '.doc', '.docx', '.xls', '.xlsx', '.odt', '.ods', '.csv', '.db', '.sqlite', '.sqlite3',
                       '.bak', '.zip', '.7z', '.tar', '.gz'}
 IMAGE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.gif', '.webp'}
+DEMO_SCREENSHOT_DIR = 'screenshots/'                  # README images with fictional demo data only
+DEMO_SCREENSHOT_NAME = re.compile(r'^\d{2}-[a-z0-9-]+\.png$')
+MAX_DEMO_SCREENSHOT_BYTES = 1_000_000
+
+
+def is_demo_screenshot(rel, path):
+    """A README screenshot with demo data: screenshots/NN-name.png, at most 1 MB."""
+    rel = rel.replace(os.sep, '/')
+    if not rel.startswith(DEMO_SCREENSHOT_DIR) or '/' in rel[len(DEMO_SCREENSHOT_DIR):]:
+        return False
+    try:
+        return bool(DEMO_SCREENSHOT_NAME.match(os.path.basename(rel))) and os.path.getsize(path) <= MAX_DEMO_SCREENSHOT_BYTES
+    except OSError:
+        return False
 FORBIDDEN_NAMES = (re.compile(r'^tracker_state.*\.json$'), re.compile(r'^\.env(\..*)?$'),
                    re.compile(r'^remote_tracker_backup.*', re.I), re.compile(r'^daily_records_.*', re.I))
 TEXT_SUFFIXES = {'.kt', '.kts', '.swift', '.properties', '.gradle', '.plist', '.pbxproj', '.py', '.js', '.html', '.css', '.json', '.md', '.txt', '.sh', '.bat', '.yml', '.yaml',
@@ -67,7 +82,8 @@ def scan(root, paths=None):
         name = os.path.basename(path)
         rel = os.path.relpath(path, root)
         suffix = os.path.splitext(name)[1].lower()
-        image_ok = suffix in IMAGE_SUFFIXES and rel.replace(os.sep, '/').startswith(ALLOWED_IMAGE_DIRS)
+        image_ok = (suffix in IMAGE_SUFFIXES and rel.replace(os.sep, '/').startswith(ALLOWED_IMAGE_DIRS)) \
+            or is_demo_screenshot(rel, path)
         if (suffix in FORBIDDEN_SUFFIXES and not image_ok) or any(p.match(name) for p in FORBIDDEN_NAMES):
             findings.append((rel, 0, 'forbidden file type or name'))
             continue

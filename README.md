@@ -4,6 +4,14 @@ Android app (Jetpack Compose, Material 3) for tracking remote work hours and quo
 
 The business logic lives in the Kotlin Multiplatform module `shared/`, the user interface in `androidApp/`. This repository contains the **Android part only**; the iOS app (SwiftUI) lives in the main project `remote-quota-iOSApp` (formerly `remote-quota-guard`) and uses the same `shared/` module.
 
+## Screenshots
+
+Fictional demo data (November 2030), made with `tools/screenshots/android_feature_screenshots.sh`.
+
+| Remote-Quote | Gleitzeit-Überwachung | Eintragen mit Vorschau | Gleitzeit-Verlauf |
+|---|---|---|---|
+| ![Monatsübersicht](screenshots/01-uebersicht.png) | ![Gleitzeit rot ab 40 Stunden, Plan bis Monatsende](screenshots/02-gleitzeit.png) | ![Neuer Eintrag mit Live-Vorschau](screenshots/03-eintrag-mit-vorschau.png) | ![Gleitzeit-Verlauf mit Grenzen](screenshots/04-gleitzeit-verlauf.png) |
+
 ## Build the app
 
 | Needs | Version |
@@ -66,7 +74,7 @@ tools/       check_privacy.py (GDPR guard)
 
 ## Privacy (GDPR)
 
-The app handles working times of a real person. This repository must never contain time statements (PDF), screenshots with real data, backups or personal addresses. `python tools/check_privacy.py` checks every file Git would publish; run it before every push. Images are only allowed in `docs/test-screenshots/` (reviewed, fictional values only) and in the app icon folders.
+The app handles working times of a real person. This repository must never contain time statements (PDF), screenshots with real data, backups or personal addresses. `python tools/check_privacy.py` checks every file Git would publish; run it before every push. Images are only allowed in `docs/test-screenshots/` (reviewed, fictional values only), in the app icon folders and as README screenshots in `screenshots/` (fictional demo data, `NN-name.png`, at most 1 MB).
 
 ## License
 
