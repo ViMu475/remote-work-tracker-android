@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,9 +38,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -98,14 +103,14 @@ internal val translations = mapOf(
         "entry_saved" to "Eintrag gespeichert",
         "entry_deleted" to "Eintrag gelöscht",
         "all_deleted" to "Alles gelöscht",
-        "clear_confirm" to "Wirklich alles löschen? Historie, Einträge und Einstellungen werden zurückgesetzt.",
+        "clear_confirm" to "Wirklich alles löschen? Historie, Einträge und Einstellungen werden zurückgesetzt. Die Gleitzeit-Überwachung wird ebenfalls zurückgesetzt (bis zum nächsten Zeitnachweis).",
         "month_closed" to "abgeschlossen",
         "month_empty" to "enthält keine Einträge und wurde nicht in die Historie aufgenommen",
         "date_label" to "Datum (YYYY-MM-DD)",
         "start_label" to "Start (HH:MM)",
         "end_label" to "Ende (HH:MM)",
         "pause_label" to "Pause (Minuten)",
-        "remote_label" to "Remote Stunden (leer = alles)",
+        "remote_label" to "Davon remote (h)",
         "import_all" to "Alle importieren",
         "entries_found" to "Einträge gefunden:",
         "notes" to "Hinweise:",
@@ -154,16 +159,16 @@ internal val translations = mapOf(
         "flex_chart_desc" to "Gleitzeit-Saldo pro Monat in Stunden. Aktuell %1\$s, Tiefstand %2\$s, Höchststand %3\$s.",
         "flex_legend_total" to "Saldo am Monatsende",
         "flex_legend_change" to "Änderung im Monat",
-        "flex_band_yellow" to "Gelb: über ±40 h",
-        "flex_band_red" to "Rot: über ±60 h (Kappung)",
+        "flex_band_yellow" to "Gelb: 35 bis 40 h bzw. unter −40 h",
+        "flex_band_red" to "Rot: über 40 h bzw. unter −60 h",
         "flex_gap_note" to "Gestrichelt: Monate ohne Nachweis",
         "flex_latest" to "Aktuell",
         "flex_min" to "Tiefstand",
         "flex_max" to "Höchststand",
         "flex_status_label" to "Status",
         "flex_status_ok" to "Im grünen Bereich",
-        "flex_status_yellow_pos" to "Gelb: über 40 h",
-        "flex_status_red_pos" to "Rot: über 60 h",
+        "flex_status_yellow_pos" to "Gelb: über 35 h (knapp)",
+        "flex_status_red_pos" to "Rot: über 40 h (Grenze)",
         "flex_status_yellow_neg" to "Gelb: unter −40 h",
         "flex_status_red_neg" to "Rot: unter −60 h",
         "flex_quarter_end" to "Gleitzeit Quartalsende",
@@ -175,11 +180,11 @@ internal val translations = mapOf(
         "advice_prio_medium" to "Empfohlen",
         "advice_prio_info" to "Hinweis",
         "advice_cap_cut" to "Das Saldo liegt über %1\$s h. Stunden über %1\$s h werden am Monatsende abgeschnitten (%2\$s h gehen verloren).",
-        "advice_reduce" to "Das Saldo von %1\$s h liegt %2\$s h über der gelben Grenze von %3\$s h. Ziel: unter %4\$s h, also %5\$s h abbauen.",
-        "advice_near_limit" to "Das Saldo von %1\$s h liegt nur %2\$s h unter der gelben Grenze von %3\$s h. Ein Puffer bis %4\$s h wäre sicherer (%5\$s h abbauen).",
+        "advice_reduce" to "Das Saldo von %1\$s h liegt %2\$s h über der Grenze von %3\$s h. Am Monatsende darf es höchstens %3\$s h sein. Ziel: unter %4\$s h, also %5\$s h abbauen.",
+        "advice_near_limit" to "Das Saldo von %1\$s h liegt nur %2\$s h unter der Grenze von %3\$s h. Ein Puffer bis %4\$s h wäre sicherer (%5\$s h abbauen).",
         "advice_flex_days" to "Gleitzeittage nehmen: %1\$s Tage à %2\$s h (volle Tage: %3\$s, dazu %4\$s h).",
         "advice_shorter_days" to "Oder früher Feierabend machen: %1\$s h pro Tag an jedem der %2\$s Arbeitstage bis %3\$s.",
-        "advice_approval" to "Ab etwa 50 h mit der Führungskraft sprechen: Sie entscheidet, ob die Stunden abgebaut, vergütet oder ein weiterer Aufbau untersagt wird.",
+        "advice_approval" to "Liegt das Saldo über %1\$s h, musst du deinen Vorgesetzten (Teamleiter oder Abteilungsleiter) informieren.",
         "advice_trend_up" to "Das Saldo wächst im Schnitt um %1\$s h pro Monat. Ohne Gegenmaßnahme ist die gelbe Grenze von %2\$s h in etwa %3\$s Monaten erreicht.",
         "advice_trend_up_over" to "Das Saldo wächst im Schnitt um %1\$s h pro Monat und steigt ohne Gegenmaßnahme weiter.",
         "advice_long_days" to "Tage mit mehr als %1\$s h im letzten Monat: %2\$s. Tagesenden und Pausen prüfen, solche Tage vermeiden.",
@@ -208,14 +213,67 @@ internal val translations = mapOf(
         "fm_col_net" to "Netto",
         "fm_col_soll" to "Soll",
         "fm_col_delta" to "Δ Soll",
-        "fm_col_balance" to "Verlauf",
+        "fm_col_balance" to "Saldo",
         "fm_flag_no_entry" to "kein Eintrag",
         "fm_flag_long_day" to "über 10 h",
         "fm_flag_early" to "vor 06:00",
         "fm_flag_late" to "nach 20:00",
         "fm_flag_non_working_day" to "Wochenende/Feiertag",
         "fm_no_data" to "Für diesen Monat sind keine Tageseinträge mehr vorhanden (zum Beispiel nach „Monat abschließen“). Es gelten die Zahlen des Nachweises.",
-        "fm_incomplete" to "Der Monat läuft noch: das Soll zählt nur bis heute."
+        "fm_incomplete" to "Der Monat läuft noch: das Soll zählt nur bis heute.",
+        "location" to "Arbeitsort",
+        "loc_remote" to "Remote Work",
+        "loc_office" to "Büro (At work)",
+        "loc_mixed" to "Gemischt",
+        "badge_office" to "Büro",
+        "badge_mixed" to "Gemischt",
+        "edited_badge" to "bearbeitet",
+        "pdf_import_badge" to "PDF Import",
+        "fmon_title" to "Gleitzeit-Überwachung",
+        "fmon_none" to "Noch kein Gleitzeit-Saldo. Lade einen Zeitnachweis, dann überwacht die App die Grenze von 40 h am Monatsende.",
+        "fmon_today" to "Gleitzeit heute",
+        "fmon_statement" to "Nachweis (Stichtag %1\$s)",
+        "fmon_since" to "seitdem erfasst",
+        "fmon_carried" to "aus abgeschlossenen Monaten (bis %1\$s)",
+        "fmon_corrections" to "Korrekturen",
+        "fmon_flex_taken" to "Gleittage",
+        "fmon_limit_line" to "Grenze am Monatsende: höchstens %1\$s h",
+        "fmon_over_now" to "%1\$s h über der Grenze",
+        "fmon_must" to "Deine Gleitzeit liegt %1\$s h über der Grenze von %2\$s h. Du musst deinen Vorgesetzten (Teamleiter oder Abteilungsleiter) informieren.",
+        "fmon_previous_over" to "Ende %1\$s lag der Saldo bei %2\$s, über der Grenze von %3\$s h.",
+        "fmon_unrecorded" to "Noch nicht erfasst (%1\$s): Trage diese Tage ein oder markiere sie als Gleittag oder Urlaub, sonst stimmt der Saldo nicht.",
+        "fmon_plan_title" to "So bleibst du am Monatsende bei höchstens %1\$s h",
+        "fmon_plan_none" to "Keine offenen Arbeitstage mehr in diesem Monat.",
+        "fmon_col_max" to "max. netto",
+        "fmon_col_delta" to "Gleitzeit",
+        "fmon_col_leave" to "spätestens gehen",
+        "fmon_col_plan" to "Planen",
+        "fmon_kind_work" to "Arbeiten",
+        "fmon_kind_flex_day" to "Gleittag",
+        "fmon_kind_leave" to "Urlaub",
+        "fmon_leave_at" to "%1\$s (Beginn %2\$s)",
+        "fmon_plan_end" to "Mit diesem Plan endet der Monat bei %1\$s.",
+        "fmon_plan_unreachable" to "Mit den offenen Arbeitstagen nicht mehr erreichbar: Der Monat endet bei mindestens %1\$s.",
+        "fmon_flex_alt" to "Alternative: %1\$s Gleittag(e) nehmen, dann endet der Monat bei %2\$s.",
+        "fmon_preview" to "Gleitzeit nach diesem Eintrag: %1\$s",
+        "fmon_preview_over" to "über der Grenze von %1\$s h, bis Monatsende abbauen",
+        "fmon_confirm_over" to "Mit diesem Eintrag liegt deine Gleitzeit bei %1\$s, über der Grenze von %2\$s h. Dann musst du deinen Vorgesetzten (Teamleiter oder Abteilungsleiter) informieren. Trotzdem speichern?",
+        "fmon_err" to "Fehler beim Speichern: ",
+        "fmon_saved" to "Gleitzeit %1\$s → %2\$s",
+        "fmon_changes_title" to "Seit dem Nachweis berücksichtigt",
+        "fmon_entered" to "eingetragen",
+        "fmon_basis_soll" to "Soll %1\$s h",
+        "fmon_basis_credited" to "im Nachweis angerechnet %1\$s h",
+        "fmon_reason_soll" to "%1\$s h eingetragen, Soll %2\$s h",
+        "fmon_reason_credited" to "%1\$s h am Tag, im Nachweis angerechnet %2\$s h",
+        "fmon_reason_not_counted" to "Tag liegt im Nachweis, zählt nicht extra",
+        "fmon_old_statement" to "Dein letzter Nachweis reicht nur bis %1\$s (%2\$s Tage her). Lade einen aktuellen Zeitnachweis, damit die Gleitzeit stimmt.",
+        "fmon_and_more" to "und %1\$s weitere",
+        "fmon_cap_now" to "Deine Gleitzeit liegt %1\$s h über %2\$s h. Was am Monatsende über %2\$s h liegt, wird gekappt und verfällt.",
+        "fmon_negative" to "Dein Saldo liegt mit %1\$s unter −40 h (gelb). Prüfe fehlende Buchungen (vergessenes Stempeln, Urlaub, Gleittage).",
+        "fmon_negative_red" to "Dein Saldo liegt mit %1\$s unter −60 h (rot). Prüfe fehlende Buchungen (vergessenes Stempeln, Urlaub, Gleittage).",
+        "fmon_negative_need" to "Um am Monatsende über −40 h zu liegen, fehlen %1\$s h, also %2\$s h pro offenem Arbeitstag mehr.",
+        "fmon_negative_unreachable" to "Bis zum Monatsende kommst du nicht mehr über −40 h (es fehlen %1\$s h)."
     ),
     "en" to mapOf(
         "add_entry" to "Add Entry",
@@ -257,14 +315,14 @@ internal val translations = mapOf(
         "entry_saved" to "Entry saved",
         "entry_deleted" to "Entry deleted",
         "all_deleted" to "All deleted",
-        "clear_confirm" to "Really delete everything? History, entries and settings will be reset.",
+        "clear_confirm" to "Really delete everything? History, entries and settings will be reset. The flextime monitor is reset as well (until the next time statement).",
         "month_closed" to "closed",
         "month_empty" to "has no entries and was not added to the history",
         "date_label" to "Date (YYYY-MM-DD)",
         "start_label" to "Start (HH:MM)",
         "end_label" to "End (HH:MM)",
         "pause_label" to "Pause (Minutes)",
-        "remote_label" to "Remote Hours (empty = all)",
+        "remote_label" to "Remote part (h)",
         "import_all" to "Import All",
         "entries_found" to "Entries found:",
         "notes" to "Notes:",
@@ -313,16 +371,16 @@ internal val translations = mapOf(
         "flex_chart_desc" to "Flextime balance per month in hours. Current %1\$s, lowest %2\$s, highest %3\$s.",
         "flex_legend_total" to "Balance at month end",
         "flex_legend_change" to "Change during the month",
-        "flex_band_yellow" to "Yellow: beyond ±40 h",
-        "flex_band_red" to "Red: beyond ±60 h (cut off)",
+        "flex_band_yellow" to "Yellow: 35 to 40 h or below −40 h",
+        "flex_band_red" to "Red: above 40 h or below −60 h",
         "flex_gap_note" to "Dashed: months without a statement",
         "flex_latest" to "Current",
         "flex_min" to "Lowest",
         "flex_max" to "Highest",
         "flex_status_label" to "Status",
         "flex_status_ok" to "In the green zone",
-        "flex_status_yellow_pos" to "Yellow: above 40 h",
-        "flex_status_red_pos" to "Red: above 60 h",
+        "flex_status_yellow_pos" to "Yellow: above 35 h (close)",
+        "flex_status_red_pos" to "Red: above 40 h (limit)",
         "flex_status_yellow_neg" to "Yellow: below −40 h",
         "flex_status_red_neg" to "Red: below −60 h",
         "flex_quarter_end" to "Flextime at quarter end",
@@ -334,11 +392,11 @@ internal val translations = mapOf(
         "advice_prio_medium" to "Recommended",
         "advice_prio_info" to "Note",
         "advice_cap_cut" to "The balance is above %1\$s h. Hours above %1\$s h are cut off at the end of the month (%2\$s h are lost).",
-        "advice_reduce" to "The balance of %1\$s h is %2\$s h above the yellow limit of %3\$s h. Goal: below %4\$s h, so reduce %5\$s h.",
-        "advice_near_limit" to "The balance of %1\$s h is only %2\$s h below the yellow limit of %3\$s h. A buffer down to %4\$s h would be safer (reduce %5\$s h).",
+        "advice_reduce" to "The balance of %1\$s h is %2\$s h above the limit of %3\$s h. At the end of the month it must be at most %3\$s h. Goal: below %4\$s h, so reduce %5\$s h.",
+        "advice_near_limit" to "The balance of %1\$s h is only %2\$s h below the limit of %3\$s h. A buffer down to %4\$s h would be safer (reduce %5\$s h).",
         "advice_flex_days" to "Take flextime days: %1\$s days of %2\$s h (full days: %3\$s, plus %4\$s h).",
         "advice_shorter_days" to "Or finish earlier: %1\$s h per day on each of the %2\$s working days until %3\$s.",
-        "advice_approval" to "From about 50 h, talk to your manager: they decide whether the hours are reduced, paid out or further build-up is forbidden.",
+        "advice_approval" to "If the balance is above %1\$s h, you must inform your supervisor (team leader or head of department).",
         "advice_trend_up" to "The balance grows by %1\$s h per month on average. Without counter-measures the yellow limit of %2\$s h is reached in about %3\$s months.",
         "advice_trend_up_over" to "The balance grows by %1\$s h per month on average and keeps rising without counter-measures.",
         "advice_long_days" to "Days with more than %1\$s h last month: %2\$s. Check the end of the day and breaks, avoid such days.",
@@ -367,14 +425,67 @@ internal val translations = mapOf(
         "fm_col_net" to "Net",
         "fm_col_soll" to "Target",
         "fm_col_delta" to "Δ target",
-        "fm_col_balance" to "Running",
+        "fm_col_balance" to "Balance",
         "fm_flag_no_entry" to "no entry",
         "fm_flag_long_day" to "over 10 h",
         "fm_flag_early" to "before 06:00",
         "fm_flag_late" to "after 20:00",
         "fm_flag_non_working_day" to "weekend/holiday",
         "fm_no_data" to "There are no daily entries left for this month (for example after \"close month\"). The figures of the statement apply.",
-        "fm_incomplete" to "The month is still running: the target only counts until today."
+        "fm_incomplete" to "The month is still running: the target only counts until today.",
+        "location" to "Work location",
+        "loc_remote" to "Remote work",
+        "loc_office" to "Office (at work)",
+        "loc_mixed" to "Mixed",
+        "badge_office" to "Office",
+        "badge_mixed" to "Mixed",
+        "edited_badge" to "edited",
+        "pdf_import_badge" to "PDF import",
+        "fmon_title" to "Flextime monitor",
+        "fmon_none" to "No flextime balance yet. Load a time statement and the app watches the 40 h limit at the end of the month.",
+        "fmon_today" to "Flextime today",
+        "fmon_statement" to "Statement (key date %1\$s)",
+        "fmon_since" to "recorded since",
+        "fmon_carried" to "from closed months (until %1\$s)",
+        "fmon_corrections" to "Corrections",
+        "fmon_flex_taken" to "Flextime days",
+        "fmon_limit_line" to "Limit at the end of the month: at most %1\$s h",
+        "fmon_over_now" to "%1\$s h above the limit",
+        "fmon_must" to "Your flextime is %1\$s h above the limit of %2\$s h. You must inform your supervisor (team leader or head of department).",
+        "fmon_previous_over" to "At the end of %1\$s the balance was %2\$s, above the limit of %3\$s h.",
+        "fmon_unrecorded" to "Not recorded yet (%1\$s): enter these days or mark them as flextime day or leave, otherwise the balance is wrong.",
+        "fmon_plan_title" to "How to stay at %1\$s h or less at the end of the month",
+        "fmon_plan_none" to "No open working days left this month.",
+        "fmon_col_max" to "max. net",
+        "fmon_col_delta" to "Flextime",
+        "fmon_col_leave" to "leave at the latest",
+        "fmon_col_plan" to "Plan",
+        "fmon_kind_work" to "Work",
+        "fmon_kind_flex_day" to "Flextime day",
+        "fmon_kind_leave" to "Leave",
+        "fmon_leave_at" to "%1\$s (start %2\$s)",
+        "fmon_plan_end" to "With this plan the month ends at %1\$s.",
+        "fmon_plan_unreachable" to "No longer possible with the open working days: the month ends at %1\$s at least.",
+        "fmon_flex_alt" to "Alternative: take %1\$s flextime day(s), then the month ends at %2\$s.",
+        "fmon_preview" to "Flextime after this entry: %1\$s",
+        "fmon_preview_over" to "above the limit of %1\$s h, reduce by the end of the month",
+        "fmon_confirm_over" to "With this entry your flextime is %1\$s, above the limit of %2\$s h. Then you must inform your supervisor (team leader or head of department). Save anyway?",
+        "fmon_err" to "Error while saving: ",
+        "fmon_saved" to "Flextime %1\$s → %2\$s",
+        "fmon_changes_title" to "Counted since the statement",
+        "fmon_entered" to "entered",
+        "fmon_basis_soll" to "target %1\$s h",
+        "fmon_basis_credited" to "credited in the statement %1\$s h",
+        "fmon_reason_soll" to "%1\$s h entered, target %2\$s h",
+        "fmon_reason_credited" to "%1\$s h on the day, credited in the statement %2\$s h",
+        "fmon_reason_not_counted" to "day is in the statement, not counted again",
+        "fmon_old_statement" to "Your latest statement only goes up to %1\$s (%2\$s days ago). Load a current time statement so the flextime is right.",
+        "fmon_and_more" to "and %1\$s more",
+        "fmon_cap_now" to "Your flextime is %1\$s h above %2\$s h. Whatever is above %2\$s h at the end of the month is cut off and lost.",
+        "fmon_negative" to "Your balance of %1\$s is below −40 h (yellow). Check for missing bookings (forgotten clock-in, leave, flextime days).",
+        "fmon_negative_red" to "Your balance of %1\$s is below −60 h (red). Check for missing bookings (forgotten clock-in, leave, flextime days).",
+        "fmon_negative_need" to "To be above −40 h at the end of the month you need %1\$s h more, %2\$s h more per open working day.",
+        "fmon_negative_unreachable" to "You can no longer get above −40 h by the end of the month (%1\$s h missing)."
     )
 )
 
@@ -473,6 +584,7 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
     var editEnd by rememberSaveable { mutableStateOf("") }
     var editPause by rememberSaveable { mutableStateOf("") }
     var editRemote by rememberSaveable { mutableStateOf("") }
+    var editLocation by rememberSaveable { mutableStateOf(WorkLocations.REMOTE) }
     // not saveable (large objects), recreated on demand
     var pendingRestore by remember { mutableStateOf<TrackerState?>(null) }
     var showPdfResultDialog by remember { mutableStateOf(false) }
@@ -481,6 +593,8 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
     var message by remember { mutableStateOf<String?>(null) }
 
     val pdfParser = remember { PdfParser(context.applicationContext) }
+    // the daily flextime monitor: derived from the state (and today's date), never stored
+    val monitor = remember(state) { FlexMonitor.compute(state) }
 
     // Get available months from entries
     val availableMonths = remember(state.dailyRecords) {
@@ -706,6 +820,20 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
                 }
             }
 
+            // Flextime monitor: balance today, notices and the plan for the rest of the month
+            item {
+                FlexMonitorCard(monitor, lang) { datum, kind ->
+                    val result = FlexMonitor.setFreeDay(state, datum, kind)
+                    val newState = result.state
+                    if (newState != null) {
+                        state = newState
+                        repository.saveState(state)
+                    } else {
+                        message = t("fmon_err", lang) + (result.error ?: "")
+                    }
+                }
+            }
+
             // Current Month Entries
             item {
                 SectionTitle(
@@ -730,7 +858,8 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
                             editStart = entry.startTime
                             editEnd = entry.endTime
                             editPause = minutesText(entry.pauseMinutes)
-                            editRemote = if (entry.remoteStundenHeute == entry.totalStundenHeute) "" else entry.remoteStundenHeute.toString()
+                            editLocation = WorkLocations.of(entry)
+                            editRemote = if (editLocation == WorkLocations.MIXED) entry.remoteStundenHeute.toString() else ""
                             showAddDialog = true
                         }
                     )
@@ -860,9 +989,10 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
                 Button(
                     onClick = {
                         pendingDeleteId = null
+                        val before = monitor?.current
                         state = repository.deleteEntry(state, id)
                         repository.saveState(state)
-                        message = t("entry_deleted", lang)
+                        message = t("entry_deleted", lang) + flexSavedNote(before, FlexMonitor.compute(state), null, lang)
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
@@ -971,22 +1101,29 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
             initialEnd = if (editingEntryId != null) editEnd else null,
             initialPause = if (editingEntryId != null) editPause else null,
             initialRemote = if (editingEntryId != null) editRemote else null,
+            initialLocation = if (editingEntryId != null) editLocation else repository.loadLastLocation(),
+            preview = { datum, start, end, pause ->
+                entryPreview(state, monitor, datum, start, end, pause, editingEntryId)
+            },
             onDismiss = {
                 showAddDialog = false
                 editingEntryId = null
             },
-            onAdd = { datum, start, end, pause, remote ->
+            onAdd = { datum, start, end, pause, remote, location ->
                 val id = editingEntryId
+                val preview = entryPreview(state, monitor, datum, start, end, pause, id)
+                val before = monitor?.current
                 val result = if (id != null) {
-                    repository.updateEntry(state, id, datum, start, end, pause, remote)
+                    repository.updateEntry(state, id, datum, start, end, pause, remote, location)
                 } else {
-                    repository.addWorkEntry(state, datum, start, end, pause, remote)
+                    repository.addWorkEntry(state, datum, start, end, pause, remote, location)
                 }
                 val newState = result.state
                 if (newState != null) {
                     state = if (id == null) switchToMonthOf(datum, newState) else newState
                     repository.saveState(state)
-                    message = t("entry_saved", lang)
+                    if (id == null) repository.saveLastLocation(location)
+                    message = t("entry_saved", lang) + flexSavedNote(before, FlexMonitor.compute(state), preview, lang)
                     showAddDialog = false
                     editingEntryId = null
                     null
@@ -1028,34 +1165,16 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
                 pdfParseResult = null
             },
             onImport = { entries ->
-                var importedCount = 0
-                var remoteCount = 0
-                var latestImported: String? = null
-                val errors = mutableListOf<String>()
-                for (entry in entries) {
-                    val remoteHours = if (entry.isRemote) null else 0.0
-                    val result = repository.importWorkEntry(
-                        state,
-                        entry.datum,
-                        entry.startTime,
-                        entry.endTime,
-                        entry.pauseMinutes,
-                        remoteHours
-                    )
-                    val newState = result.state
-                    if (newState != null) {
-                        state = newState
-                        importedCount++
-                        if (entry.isRemote) remoteCount++
-                        if (entry.datum > (latestImported ?: "")) latestImported = entry.datum
-                    } else {
-                        errors.add("${entry.datum}: ${result.error ?: ""}")
-                    }
-                }
+                // bookings and flextime balance (with key date and credited hours) of the statement; an edited
+                // import that a booking overlaps is corrected, an older statement keeps the newer balance
+                val result = repository.importStatement(state, entries, parseResult.flexBalance)
+                val importedCount = result.imported
+                val remoteCount = result.remote
+                val errors = result.errors
+                state = result.state
                 // Show the month of the statement that was just loaded, even if every entry in it
                 // was already there (otherwise the screen would keep showing the old month).
-                (latestImported ?: entries.maxOfOrNull { it.datum })?.let { state = switchToMonthOf(it, state) }
-                state = repository.withFlexBalance(state, parseResult.flexBalance)
+                entries.maxOfOrNull { it.datum }?.let { state = switchToMonthOf(it, state) }
                 repository.saveState(state)
                 message = "$importedCount ${t("entries_imported", lang)} ($remoteCount ${t("remote_count", lang)})" +
                         if (errors.isNotEmpty()) {
@@ -1458,6 +1577,12 @@ fun WorkEntryCard(entry: WorkEntry, lang: String, onDelete: () -> Unit, onEdit: 
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    EntryBadge(locationBadgeText(entry, lang))
+                    if (entry.source == SOURCE_PDF_IMPORT) {
+                        EntryBadge("📄 ${t("pdf_import_badge", lang)}" + if (entry.edited) " · ${t("edited_badge", lang)}" else "")
+                    }
+                }
                 entry.pauseWarning?.takeIf { entry.source != SOURCE_PDF_IMPORT }?.let {
                     Text(
                         localizePauseWarning(it, lang),
@@ -1484,6 +1609,32 @@ fun WorkEntryCard(entry: WorkEntry, lang: String, onDelete: () -> Unit, onEdit: 
             }
         }
     }
+}
+
+/** "🏠 Remote", "🏢 Büro" or "🏠🏢 Gemischt" (older entries: the location follows from the hours). */
+internal fun locationBadgeText(entry: WorkEntry, lang: String): String = when (WorkLocations.of(entry)) {
+    WorkLocations.OFFICE -> "🏢 ${t("badge_office", lang)}"
+    WorkLocations.MIXED -> "🏠🏢 ${t("badge_mixed", lang)}"
+    else -> "🏠 ${t("remote_count", lang)}"
+}
+
+@Composable
+private fun EntryBadge(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.secondaryContainer)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+    )
+}
+
+/** What saving the form does to the flextime balance (null without a monitor or with incomplete times). */
+internal fun entryPreview(
+    state: TrackerState, monitor: FlexMonitorResult?, datum: String, start: String, end: String, pause: Double?, editingId: String?
+): EntryPreview? {
+    if (monitor == null || pause == null || !isValidTime(start) || !isValidTime(end) || start.trim() == end.trim()) return null
+    val net = maxOf(0.0, TrackerCalculations.calculateNetHours(start.trim(), end.trim(), pause).netHours)
+    return FlexMonitor.previewEntry(state, monitor, datum.trim(), net, editingId)
 }
 
 @Composable
@@ -1527,15 +1678,20 @@ fun AddEntryDialog(
     initialEnd: String? = null,
     initialPause: String? = null,
     initialRemote: String? = null,
+    initialLocation: String = WorkLocations.REMOTE,
+    /** The flextime balance after saving the form (datum, start, end, pause), or null. */
+    preview: (String, String, String, Double?) -> EntryPreview? = { _, _, _, _ -> null },
     onDismiss: () -> Unit,
     /** Returns an error message if the entry was rejected (the dialog then stays open and shows it). */
-    onAdd: (String, String, String, Double, Double?) -> String?
+    onAdd: (String, String, String, Double, Double?, String) -> String?
 ) {
     var datum by rememberSaveable { mutableStateOf(initialDatum ?: LocalDate.now().format(DateTimeFormatter.ISO_DATE)) }
     var start by rememberSaveable { mutableStateOf(initialStart ?: "08:00") }
     var end by rememberSaveable { mutableStateOf(initialEnd ?: "16:30") }
     var pause by rememberSaveable { mutableStateOf(initialPause ?: "30") }
     var remote by rememberSaveable { mutableStateOf(initialRemote ?: "") }
+    var location by rememberSaveable { mutableStateOf(initialLocation) }
+    var confirmOver by rememberSaveable { mutableStateOf<String?>(null) }
     var datumInvalid by rememberSaveable { mutableStateOf(false) }
     var startInvalid by rememberSaveable { mutableStateOf(false) }
     var endInvalid by rememberSaveable { mutableStateOf(false) }
@@ -1602,16 +1758,47 @@ fun AddEntryDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = remote,
-                    onValueChange = { remote = it; remoteInvalid = false; error = null },
-                    label = { Text(t("remote_label", lang)) },
-                    isError = remoteInvalid,
-                    supportingText = if (remoteInvalid) ({ Text(t("invalid_number", lang)) }) else null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Text(t("location", lang), style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
+                Column(Modifier.selectableGroup()) {
+                    for ((key, label) in listOf(
+                        WorkLocations.REMOTE to t("loc_remote", lang), WorkLocations.OFFICE to t("loc_office", lang),
+                        WorkLocations.MIXED to t("loc_mixed", lang)
+                    )) {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = ButtonMinHeight)
+                                .selectable(selected = location == key, role = Role.RadioButton, onClick = {
+                                    location = key; error = null
+                                    if (key != WorkLocations.MIXED) { remote = ""; remoteInvalid = false }
+                                })
+                                .testTag("location_$key"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = location == key, onClick = null)
+                            Text(label, modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+                // only a mixed day asks for the remote hours
+                if (location == WorkLocations.MIXED) {
+                    OutlinedTextField(
+                        value = remote,
+                        onValueChange = { remote = it; remoteInvalid = false; error = null },
+                        label = { Text(t("remote_label", lang)) },
+                        isError = remoteInvalid,
+                        supportingText = if (remoteInvalid) ({ Text(t("invalid_number", lang)) }) else null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("remote_hours")
+                    )
+                }
+                val p = preview(datum, start, end, if (pause.isBlank()) 30.0 else parseDecimalOrNull(pause))
+                if (p != null) {
+                    Text(
+                        flexPreviewText(p, lang), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                        color = if (isOverLimit(p)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("flex_preview").semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                }
             }
         },
         confirmButton = {
@@ -1619,14 +1806,18 @@ fun AddEntryDialog(
                 onClick = {
                     // field-wise validation; blank pause = 30 min, blank remote = whole day
                     val pauseMinutes = if (pause.isBlank()) 30.0 else parseDecimalOrNull(pause)
-                    val remoteHours = if (remote.isBlank()) null else parseDecimalOrNull(remote)
+                    val mixed = location == WorkLocations.MIXED
+                    val remoteHours = if (!mixed || remote.isBlank()) null else parseDecimalOrNull(remote)
                     datumInvalid = !isValidIsoDate(datum)
                     startInvalid = !isValidTime(start)
                     endInvalid = !isValidTime(end)
                     pauseInvalid = pauseMinutes == null
-                    remoteInvalid = remote.isNotBlank() && remoteHours == null
+                    remoteInvalid = mixed && remoteHours == null          // a mixed day needs its remote hours
                     if (!datumInvalid && !startInvalid && !endInvalid && pauseMinutes != null && !remoteInvalid) {
-                        error = onAdd(datum.trim(), start.trim(), end.trim(), pauseMinutes, remoteHours)
+                        // ask first when the entry takes the flextime above the limit (and higher than before)
+                        val p = preview(datum, start, end, pauseMinutes)
+                        if (FlexMonitor.needsConfirmation(p)) confirmOver = flexConfirmText(p!!, lang)
+                        else error = onAdd(datum.trim(), start.trim(), end.trim(), pauseMinutes, remoteHours, location)
                     }
                 },
                 modifier = Modifier.heightIn(min = ButtonMinHeight)
@@ -1640,6 +1831,28 @@ fun AddEntryDialog(
             }
         }
     )
+
+    confirmOver?.let { question ->
+        AlertDialog(
+            onDismissRequest = { confirmOver = null },
+            title = { Text(t("fmon_title", lang)) },
+            text = { Text(question) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmOver = null
+                        val pauseMinutes = if (pause.isBlank()) 30.0 else parseDecimalOrNull(pause)
+                        val remoteHours = if (location != WorkLocations.MIXED || remote.isBlank()) null else parseDecimalOrNull(remote)
+                        if (pauseMinutes != null) error = onAdd(datum.trim(), start.trim(), end.trim(), pauseMinutes, remoteHours, location)
+                    },
+                    modifier = Modifier.heightIn(min = ButtonMinHeight).testTag("confirm_over")
+                ) { Text(t("confirm_yes", lang)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmOver = null }, modifier = Modifier.heightIn(min = ButtonMinHeight)) { Text(t("cancel", lang)) }
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)

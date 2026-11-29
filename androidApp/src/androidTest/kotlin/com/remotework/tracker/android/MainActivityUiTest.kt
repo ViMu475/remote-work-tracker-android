@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -183,7 +184,7 @@ class MainActivityUiTest {
         compose.onNodeWithText("Alles löschen").performClick()
 
         compose.onNodeWithText(
-            "Wirklich alles löschen? Historie, Einträge und Einstellungen werden zurückgesetzt."
+            "Wirklich alles löschen? Historie, Einträge und Einstellungen werden zurückgesetzt.", substring = true
         ).assertIsDisplayed()
         assertEquals("nothing deleted before confirming", 1, storedState().dailyRecords.size)
 
@@ -251,7 +252,8 @@ class MainActivityUiTest {
         launch()
         compose.onNodeWithContentDescription("Eintrag hinzufügen").performClick()
         compose.onNodeWithText("Datum (YYYY-MM-DD)").performTextReplacement("2025-10-06")
-        compose.onNodeWithText("Remote Stunden (leer = alles)").performTextReplacement("4,5")
+        compose.onNodeWithText("Gemischt").performScrollTo().performClick()
+        compose.onNodeWithText("Davon remote (h)").performTextReplacement("4,5")
         compose.onNodeWithText("Speichern").performClick()
 
         compose.waitUntil(5_000) { storedState().dailyRecords.isNotEmpty() }
@@ -278,7 +280,8 @@ class MainActivityUiTest {
         launch()
         compose.onNodeWithContentDescription("Eintrag hinzufügen").performClick()
         compose.onNodeWithText("Datum (YYYY-MM-DD)").performTextReplacement("2025-10-06")
-        compose.onNodeWithText("Remote Stunden (leer = alles)").performTextReplacement("vier")
+        compose.onNodeWithText("Gemischt").performScrollTo().performClick()
+        compose.onNodeWithText("Davon remote (h)").performTextReplacement("vier")
         compose.onNodeWithText("Speichern").performClick()
 
         compose.onNodeWithText("Ungültige Zahl").assertIsDisplayed()

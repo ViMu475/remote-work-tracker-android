@@ -142,7 +142,7 @@ class FlexInstrumentedTest {
         compose.waitForIdle()
 
         compose.onNodeWithContentDescription("Gleitzeit-Saldo pro Monat", substring = true).assertIsDisplayed()
-        assertTrue(compose.onAllNodesWithText("Rot: über 60 h", substring = true).fetchSemanticsNodes().isNotEmpty())   // summary and badge
+        assertTrue(compose.onAllNodesWithText("Rot: über 40 h", substring = true).fetchSemanticsNodes().isNotEmpty())   // summary and badge
         screenshot("android-02-verlauf-oben")
         scrollFlexDialogTo("Empfehlungen")
         compose.onNodeWithText("Empfehlungen").assertPresent()

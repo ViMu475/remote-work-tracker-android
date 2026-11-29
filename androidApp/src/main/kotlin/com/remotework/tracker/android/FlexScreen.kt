@@ -78,7 +78,7 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /**
- * Flextime view: trend chart with the yellow (above 40 h) and red (above 60 h) zones, proposals to reduce
+ * Flextime view: trend chart with the yellow (35 to 40 h, below -40 h) and red (above 40 h, below -60 h) zones, proposals to reduce
  * overtime and the detailed analysis of one month. The numbers come from the shared module ([Flextime]),
  * the same rules as the other platforms.
  */
@@ -119,7 +119,7 @@ internal fun adviceText(item: AdviceItem, lang: String): String {
         AdviceCode.NEAR_LIMIT -> t("advice_near_limit", lang).format(v("balance"), v("toLimit"), v("limit"), v("target"), v("need"))
         AdviceCode.FLEX_DAYS -> t("advice_flex_days", lang).format(v("days"), v("soll"), v("fullDays"), v("rest"))
         AdviceCode.SHORTER_DAYS -> t("advice_shorter_days", lang).format(v("perDay"), v("workdays"), fmtDate(item.until ?: "", lang))
-        AdviceCode.APPROVAL -> t("advice_approval", lang)
+        AdviceCode.APPROVAL -> t("advice_approval", lang).format(v("limit"))
         AdviceCode.TREND_UP -> t("advice_trend_up", lang).format(v("trend"), v("limit"), v("months"))
         AdviceCode.TREND_UP_OVER -> t("advice_trend_up_over", lang).format(v("trend"))
         AdviceCode.LONG_DAYS -> t("advice_long_days", lang).format(v("limit"), v("n"))
@@ -147,7 +147,7 @@ private fun flagText(flag: DayFlag, lang: String) = when (flag) {
 }
 
 /** "06.10." in German, "10-06" in English: the day without the year (the month is named next to it). */
-private fun shortDate(iso: String, lang: String): String =
+internal fun shortDate(iso: String, lang: String): String =
     fmtDate(iso, lang).let { if (lang == "de") it.take(6) else it.takeLast(5) }
 
 // ---- colours ----
@@ -188,8 +188,9 @@ private fun LegendItem(color: Color, alpha: Float, text: String, modifier: Modif
 }
 
 /**
- * Trend of the flextime: bars = change during the month, line = balance at the end of the month, yellow and red
- * zones above 40 / 60 hours (and below -40 / -60). Months without a statement are bridged by a dashed line.
+ * Trend of the flextime: bars = change during the month, line = balance at the end of the month, yellow zone from
+ * 35 to 40 hours, red above the 40 hours limit (below zero: yellow below -40, red below -60). Months without a
+ * statement are bridged by a dashed line; the line and the points above the limit are red.
  */
 @OptIn(ExperimentalTextApi::class)
 @Composable
@@ -226,15 +227,18 @@ fun FlexChart(series: List<FlexEntry>, lang: String, modifier: Modifier = Modifi
 
             val values = ArrayList<Double>().apply { add(0.0) }
             points.forEach { e -> e.gesamt?.let { values.add(it) }; e.aktuell?.let { values.add(it) } }
-            val yellow = Flextime.YELLOW_LIMIT
-            val red = Flextime.RED_LIMIT
+            val limit = Flextime.LIMIT
+            val warnFrom = Flextime.WARN_FROM
+            val cap = Flextime.CAP_LIMIT
+            val negYellow = Flextime.NEG_YELLOW
+            val negRed = Flextime.NEG_RED
             var lo = values.min()
             var hi = values.max()
             val reachHigh = hi
             val reachLow = lo
-            lo = min(lo, -yellow); hi = max(hi, yellow)                                // the yellow zone is always visible
-            if (reachHigh > yellow - 5) hi = max(hi, red + 8)                          // room for the red zone where it matters
-            if (reachLow < -(yellow - 5)) lo = min(lo, -(red + 8))
+            lo = min(lo, -negYellow); hi = max(hi, limit + 5)                          // the limit and the red zone are always visible
+            if (reachHigh > cap - 5) hi = max(hi, cap + 5)
+            if (reachLow < -(negYellow - 5)) lo = min(lo, -(negRed + 8))
             val raw = (hi - lo).takeIf { it > 0 }?.div(5) ?: 1.0
             val mag = 10.0.pow(floor(log10(raw)))
             val step = listOf(1.0, 2.0, 2.5, 3.0, 5.0, 10.0).map { it * mag }.first { it >= raw }       // 30 puts the grid on the 60 h line
@@ -250,8 +254,8 @@ fun FlexChart(series: List<FlexEntry>, lang: String, modifier: Modifier = Modifi
                 val b = min(max(from, to), hi)
                 if (b > a) drawRect(color.copy(alpha = 0.16f), Offset(left, y(b)), Size(pw, y(a) - y(b)))
             }
-            zone(yellow, red, st.warning); zone(red, hi, scheme.error)
-            zone(-red, -yellow, st.warning); zone(lo, -red, scheme.error)
+            zone(warnFrom, limit, st.warning); zone(limit, hi, scheme.error)
+            zone(-negRed, -negYellow, st.warning); zone(lo, -negRed, scheme.error)
 
             // grid and axis labels
             var v = lo
@@ -264,13 +268,13 @@ fun FlexChart(series: List<FlexEntry>, lang: String, modifier: Modifier = Modifi
                 v += step
             }
             // limit lines of the zones
-            for ((limit, color) in listOf(yellow to st.warning, -yellow to st.warning, red to scheme.error, -red to scheme.error)) {
-                if (limit < lo || limit > hi) continue
-                drawLine(color, Offset(left, y(limit)), Offset(left + pw, y(limit)), dp(1.5f), pathEffect = PathEffect.dashPathEffect(floatArrayOf(dp(5f), dp(4f))))
-                val label = (if (limit > 0) "+" else "−") + numText(abs(limit), lang) + " h"
+            for ((line, color) in listOf(warnFrom to st.warning, limit to scheme.error, cap to scheme.error, -negYellow to st.warning, -negRed to scheme.error)) {
+                if (line < lo || line > hi) continue
+                drawLine(color, Offset(left, y(line)), Offset(left + pw, y(line)), dp(1.5f), pathEffect = PathEffect.dashPathEffect(floatArrayOf(dp(5f), dp(4f))))
+                val label = (if (line > 0) "+" else "−") + numText(abs(line), lang) + " h"
                 val labelStyle = muted.copy(color = color, fontWeight = FontWeight.Bold)
                 val m = measurer.measure(label, labelStyle)
-                drawText(measurer, label, Offset(left + pw + dp(4f), y(limit) - m.size.height / 2f), labelStyle)
+                drawText(measurer, label, Offset(left + pw + dp(4f), y(line) - m.size.height / 2f), labelStyle)
             }
             // bars: change during the month
             val barWidth = min(dp(18f), slot * 0.55f)
@@ -285,8 +289,9 @@ fun FlexChart(series: List<FlexEntry>, lang: String, modifier: Modifier = Modifi
             val totals = points.filter { it.gesamt != null }
             for ((a, b) in totals.zipWithNext()) {
                 val gap = idx(b) - idx(a) > 1
+                val overLimit = max(a.gesamt!!, b.gesamt!!) > limit                   // a segment that reaches above the limit is red
                 drawLine(
-                    scheme.primary, Offset(x(a), y(a.gesamt!!)), Offset(x(b), y(b.gesamt!!)), dp(2.5f),
+                    if (overLimit) scheme.error else scheme.primary, Offset(x(a), y(a.gesamt!!)), Offset(x(b), y(b.gesamt!!)), dp(2.5f),
                     pathEffect = if (gap) PathEffect.dashPathEffect(floatArrayOf(dp(6f), dp(5f))) else null
                 )
             }
@@ -298,18 +303,19 @@ fun FlexChart(series: List<FlexEntry>, lang: String, modifier: Modifier = Modifi
                     else -> scheme.surface
                 }
                 drawCircle(ring, dp(6.5f), Offset(x(e), y(total)))
-                drawCircle(scheme.primary, dp(4f), Offset(x(e), y(total)))
+                drawCircle(if (total > limit) scheme.error else scheme.primary, dp(4f), Offset(x(e), y(total)))
                 val extreme = total == totals.maxOf { it.gesamt!! } || total == totals.minOf { it.gesamt!! }
                 if (totals.size <= 9 || i == totals.lastIndex || extreme) {                       // many months: only latest, lowest, highest
                     val label = (if (total > 0.004) "+" else "") + fmtL(total, 2, lang)
-                    val m = measurer.measure(label, strong)
+                    val labelStyle = if (total > limit) strong.copy(color = scheme.error) else strong
+                    val m = measurer.measure(label, labelStyle)
                     val tx = (x(e) - m.size.width / 2f).coerceIn(0f, size.width - m.size.width)
                     val ty = if (total >= 0) y(total) - dp(12f) - m.size.height else y(total) + dp(10f)
                     drawRoundRect(
                         scheme.surface.copy(alpha = 0.78f), Offset(tx - dp(2f), ty), Size(m.size.width + dp(4f), m.size.height.toFloat()),
                         CornerRadius(dp(3f))
                     )
-                    drawText(measurer, label, Offset(tx, ty), strong)
+                    drawText(measurer, label, Offset(tx, ty), labelStyle)
                 }
             }
             // month labels (with the year under the first month and every January)
@@ -449,17 +455,21 @@ private fun deltaColor(v: Double): Color = when {
 }
 
 @Composable
-private fun DayLine(row: DayRow, lang: String) {
+private fun DayLine(row: DayRow, lang: String, start: Double?) {
     val date = java.time.LocalDate.parse(row.datum)
     val dayLabel = date.dayOfWeek.getDisplayName(JavaTextStyle.SHORT, localeOf(lang)).trimEnd('.') + " " + shortDate(row.datum, lang)
     val missing = DayFlag.NO_ENTRY in row.flags
+    // the balance of the day: start of the month (statement) plus the running "net minus target"; red above the limit
+    val balance = if (start != null) start + row.balance else row.balance
+    val over = start != null && balance > Flextime.LIMIT
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp).semantics(mergeDescendants = true) {}) {
         TableLine(
             listOf(
                 dayLabel, if (row.start != null) "${row.start}–${row.end}" else "", if (row.entries > 0) fmtL(row.net, 2, lang) else "",
-                if (row.soll > 0 || row.net > 0) signedHours(row.delta, lang) else "", signedHours(row.balance, lang)
+                if (row.soll > 0 || row.net > 0) signedHours(row.delta, lang) else "", signedHours(balance, lang)
             ),
-            listOf(1.25f, 1.35f, 0.8f, 1f, 1f), toneIndex = 3, tone = deltaColor(row.delta)
+            listOf(1.25f, 1.35f, 0.8f, 1f, 1f), toneIndex = if (over) 4 else 3,
+            tone = if (over) MaterialTheme.colorScheme.error else deltaColor(row.delta)
         )
         val flags = row.flags.joinToString(", ") { flagText(it, lang) }
         if (flags.isNotEmpty()) {
@@ -541,7 +551,7 @@ private fun FlexMonthTables(a: MonthAnalysis, lang: String) {
         Card(colors = appCardColors(), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 TableLine(listOf(t("fm_days", lang), "", t("fm_col_net", lang), t("fm_col_delta", lang), t("fm_col_balance", lang)), listOf(1.25f, 1.35f, 0.8f, 1f, 1f), bold = true)
-                a.days.forEach { DayLine(it, lang) }
+                a.days.forEach { DayLine(it, lang, a.flex?.vorperiode) }
             }
         }
     }

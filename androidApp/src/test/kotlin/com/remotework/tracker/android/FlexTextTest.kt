@@ -115,8 +115,8 @@ class FlexTextTest {
 
     @Test
     fun theStatusTextsNameTheThresholds() {
-        assertTrue(flexStatusText(FlexStatus.YELLOW_POS, "de").contains("40"))
-        assertTrue(flexStatusText(FlexStatus.RED_POS, "en").contains("60"))
+        assertTrue(flexStatusText(FlexStatus.YELLOW_POS, "de").contains("35"))
+        assertTrue(flexStatusText(FlexStatus.RED_POS, "en").contains("40"))
         assertTrue(flexStatusText(FlexStatus.RED_NEG, "de").contains("−60"))
     }
 }
