@@ -6,11 +6,11 @@ The business logic lives in the Kotlin Multiplatform module `shared/`, the user 
 
 ## Screenshots
 
-Fictional demo data (November 2030), made with `tools/screenshots/android_feature_screenshots.sh`.
+Fictional demo data (November 2030), made with `SHOT_LANG=en tools/screenshots/android_feature_screenshots.sh`.
 
-| Remote-Quote | Gleitzeit-Überwachung | Eintragen mit Vorschau | Gleitzeit-Verlauf |
+| Remote quota | Flextime monitor | Logging with a preview | Flextime trend |
 |---|---|---|---|
-| ![Monatsübersicht](screenshots/01-uebersicht.png) | ![Gleitzeit rot ab 40 Stunden, Plan bis Monatsende](screenshots/02-gleitzeit.png) | ![Neuer Eintrag mit Live-Vorschau](screenshots/03-eintrag-mit-vorschau.png) | ![Gleitzeit-Verlauf mit Grenzen](screenshots/04-gleitzeit-verlauf.png) |
+| ![Month overview](screenshots/01-overview.png) | ![Flextime red above 40 hours, plan for the rest of the month](screenshots/02-flextime-monitor.png) | ![New entry with a live preview](screenshots/03-new-entry-with-preview.png) | ![Flextime trend with limits](screenshots/04-flextime-trend.png) |
 
 ## Build the app
 
