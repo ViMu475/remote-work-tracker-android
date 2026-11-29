@@ -922,7 +922,7 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
                             buildFile = {
                                 val monthNum = MonthNames.getMonthNumber(snapshot.aktuellerMonat)
                                 val entries = repository.getEntriesForMonth(snapshot, snapshot.aktuellesJahr, monthNum)
-                                ReportGenerator.generateMonthlyPdf(context, snapshot.currentMonthData, entries)
+                                ReportGenerator.generateMonthlyPdf(context, snapshot.currentMonthData, entries, snapshot.language)
                             },
                             mime = "application/pdf",
                             chooserTitle = t("pdf_report", lang)

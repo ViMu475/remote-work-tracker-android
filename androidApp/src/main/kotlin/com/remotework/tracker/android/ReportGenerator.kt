@@ -7,13 +7,56 @@ import android.graphics.pdf.PdfDocument
 import com.remotework.tracker.MonthData
 import com.remotework.tracker.WorkEntry
 import java.io.File
-import java.util.Locale
+
+/** The texts of the monthly report in German (comma, 04.11.2030) or English (point, 04/11/2030). */
+internal object ReportTexts {
+    private val de = mapOf(
+        "title" to "Monatsbericht", "soll" to "Soll-Stunden", "ist" to "Ist Arbeitszeit", "remote" to "Ist Remote",
+        "max" to "Max Remote", "quota" to "Quote", "date" to "Datum", "start" to "Start", "end" to "Ende",
+        "pause" to "Pause", "remoteCol" to "Remote", "total" to "Gesamt", "file" to "Monatsbericht"
+    )
+    private val en = mapOf(
+        "title" to "Monthly report", "soll" to "Target hours", "ist" to "Actual working time", "remote" to "Actual remote",
+        "max" to "Max remote", "quota" to "Quota", "date" to "Date", "start" to "Start", "end" to "End",
+        "pause" to "Break", "remoteCol" to "Remote", "total" to "Total", "file" to "Monthly_report"
+    )
+
+    fun text(key: String, lang: String): String = (if (lang == "en") en else de).getValue(key)
+
+    fun title(monthData: MonthData, lang: String) = "${text("title", lang)} ${monthNameText(monthData.monat, lang)} ${monthData.jahr}"
+
+    fun summary(monthData: MonthData, lang: String): List<String> = listOf(
+        "${text("soll", lang)}: ${fmtL(monthData.sollStundenGesamt, 2, lang)}h",
+        "${text("ist", lang)}: ${fmtL(monthData.istArbeitszeitLaufend, 2, lang)}h",
+        "${text("remote", lang)}: ${fmtL(monthData.istRemoteStundenLaufend, 2, lang)}h",
+        "${text("max", lang)}: ${fmtL(monthData.maxRemoteStunden, 2, lang)}h",
+        "${text("quota", lang)}: ${fmtL(monthData.individuelleQuote, 1, lang)}%"
+    )
+
+    fun header(lang: String): List<String> = listOf("date", "start", "end", "pause", "remoteCol", "total").map { text(it, lang) }
+
+    fun row(entry: WorkEntry, lang: String): List<String> = listOf(
+        date(entry.datum, lang), entry.startTime, entry.endTime, "${entry.pauseMinutes.toInt()} min",
+        "${fmtL(entry.remoteStundenHeute, 2, lang)}h", "${fmtL(entry.totalStundenHeute, 2, lang)}h"
+    )
+
+    /** 2030-11-04 → 04.11.2030 (German) or 04/11/2030 (English); anything else unchanged. */
+    fun date(iso: String, lang: String): String {
+        val p = iso.split("-")
+        if (p.size != 3) return iso
+        return if (lang == "en") "${p[2]}/${p[1]}/${p[0]}" else "${p[2]}.${p[1]}.${p[0]}"
+    }
+
+    fun fileName(monthData: MonthData, lang: String) =
+        "${text("file", lang)}_${monthNameText(monthData.monat, lang)}_${monthData.jahr}.pdf"
+}
 
 object ReportGenerator {
     fun generateMonthlyPdf(
         context: Context,
         monthData: MonthData,
-        entries: List<WorkEntry>
+        entries: List<WorkEntry>,
+        lang: String = "de"
     ): File {
         val document = PdfDocument()
         try {
@@ -28,32 +71,23 @@ object ReportGenerator {
             val linePaint = Paint().apply { color = Color.LTGRAY; strokeWidth = 1f }
 
             // Title
-            canvas.drawText("Monatsbericht ${monthData.monat} ${monthData.jahr}", 40f, yPos, titlePaint)
+            canvas.drawText(ReportTexts.title(monthData, lang), 40f, yPos, titlePaint)
             yPos += 35f
 
             // Summary
-            canvas.drawText("Soll-Stunden: ${String.format(Locale.US, "%.1f", monthData.sollStundenGesamt)}h", 40f, yPos, textPaint)
-            yPos += 18f
-            canvas.drawText("Ist Arbeitszeit: ${String.format(Locale.US, "%.1f", monthData.istArbeitszeitLaufend)}h", 40f, yPos, textPaint)
-            yPos += 18f
-            canvas.drawText("Ist Remote: ${String.format(Locale.US, "%.1f", monthData.istRemoteStundenLaufend)}h", 40f, yPos, textPaint)
-            yPos += 18f
-            canvas.drawText("Max Remote: ${String.format(Locale.US, "%.1f", monthData.maxRemoteStunden)}h", 40f, yPos, textPaint)
-            yPos += 18f
-            canvas.drawText("Quote: ${String.format(Locale.US, "%.1f", monthData.individuelleQuote)}%", 40f, yPos, textPaint)
-            yPos += 30f
+            for (line in ReportTexts.summary(monthData, lang)) {
+                canvas.drawText(line, 40f, yPos, textPaint)
+                yPos += 18f
+            }
+            yPos += 12f
 
             // Line
             canvas.drawLine(40f, yPos, 555f, yPos, linePaint)
             yPos += 20f
 
             // Table header
-            canvas.drawText("Datum", 40f, yPos, headerPaint)
-            canvas.drawText("Start", 160f, yPos, headerPaint)
-            canvas.drawText("Ende", 230f, yPos, headerPaint)
-            canvas.drawText("Pause", 300f, yPos, headerPaint)
-            canvas.drawText("Remote", 370f, yPos, headerPaint)
-            canvas.drawText("Gesamt", 450f, yPos, headerPaint)
+            val columns = listOf(40f, 160f, 230f, 300f, 370f, 450f)
+            ReportTexts.header(lang).forEachIndexed { i, label -> canvas.drawText(label, columns[i], yPos, headerPaint) }
             yPos += 5f
             canvas.drawLine(40f, yPos, 555f, yPos, linePaint)
             yPos += 15f
@@ -68,18 +102,13 @@ object ReportGenerator {
                     canvas = page.canvas
                     yPos = 50f
                 }
-                canvas.drawText(entry.datum, 40f, yPos, textPaint)
-                canvas.drawText(entry.startTime, 160f, yPos, textPaint)
-                canvas.drawText(entry.endTime, 230f, yPos, textPaint)
-                canvas.drawText("${entry.pauseMinutes.toInt()} min", 300f, yPos, textPaint)
-                canvas.drawText("${String.format(Locale.US, "%.1f", entry.remoteStundenHeute)}h", 370f, yPos, textPaint)
-                canvas.drawText("${String.format(Locale.US, "%.1f", entry.totalStundenHeute)}h", 450f, yPos, textPaint)
+                ReportTexts.row(entry, lang).forEachIndexed { i, cell -> canvas.drawText(cell, columns[i], yPos, textPaint) }
                 yPos += 16f
             }
 
             document.finishPage(page)
 
-            val file = newExportFile(context, "Monatsbericht_${monthData.monat}_${monthData.jahr}.pdf")
+            val file = newExportFile(context, ReportTexts.fileName(monthData, lang))
             file.outputStream().use { document.writeTo(it) }
             return file
         } finally {
