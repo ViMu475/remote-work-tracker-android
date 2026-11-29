@@ -9,14 +9,15 @@ import com.remotework.tracker.TrackerState
 import com.remotework.tracker.WorkLocations
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.temporal.IsoFields
 import java.time.YearMonth
 
 /**
  * The FICTIONAL demo state of the feature screenshots (year 2030, invented round values; the desktop screenshots
  * use the same data). It is built with the app's own repository functions, so every derived number (history,
  * quarter, flextime trend, monitor) is consistent:
- *  - July to October 2030: one statement per month (each working day 08:00-16:45, break 30 = 8.25 h; Monday and
- *    Thursday remote, the other days at the office) with the month-end flextime 22 / 27 / 32 / 37 h, then the month
+ *  - July to October 2030: one statement per month (each working day 08:00-16:45, break 30 = 8.25 h; Monday and the
+ *    Thursday of even ISO weeks remote, the other days at the office) with the month-end flextime 22 / 27 / 32 / 37 h, then the month
  *    is closed (it moves into the history and the flextime trend).
  *  - November 2030: the statement up to the key date Friday 22.11.2030 (37.00 + 4.50 = 41.50 h); nine days
  *    08:00-17:00 (8.50 h), six days 08:00-16:30 (8.00 h). The import of Thursday 21.11. was edited by hand (same
@@ -38,7 +39,9 @@ object DemoData {
             .filter { it.dayOfWeek.value <= 5 && !BavarianHolidays.isHoliday(it.toString()) }
     }
 
-    private fun isRemoteDay(day: LocalDate) = day.dayOfWeek == DayOfWeek.MONDAY || day.dayOfWeek == DayOfWeek.THURSDAY
+    /** Remote on Mondays, and on Thursdays of even ISO weeks; every other working day at the office (same as the desktop demo). */
+    private fun isRemoteDay(day: LocalDate) = day.dayOfWeek == DayOfWeek.MONDAY ||
+        (day.dayOfWeek == DayOfWeek.THURSDAY && day.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR) % 2 == 0)
 
     private fun session(day: LocalDate, start: String, end: String) =
         ParsedWorkEntry(day.toString(), start, end, 30.0, null, isRemote = isRemoteDay(day))

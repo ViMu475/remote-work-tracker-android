@@ -36,7 +36,8 @@ def lines():
             long_day = day.day in LONG_DAYS
             end = '17:00' if long_day else '16:30'
             hours = 8.5 if long_day else 8.0
-            kind = 'Remote Work' if day.weekday() in (0, 3) else 'Anwesend'  # Monday and Thursday remote
+            remote = day.weekday() == 0 or (day.weekday() == 3 and day.isocalendar()[1] % 2 == 0)  # Mon, Thu of even ISO weeks
+            kind = 'Remote Work' if remote else 'Anwesend'
             out.append(f"{label}  Zeitbuchungen : {kind}  08:00  {end}  {num(hours)}  {num(8.0)}  {num(hours)}"
                        f"  {num(hours - 8.0)}  {num(0.0)}")
         day += timedelta(days=1)

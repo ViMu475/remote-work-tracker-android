@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.remotework.tracker.FinalReport
 import com.remotework.tracker.FlexMonitor
 import com.remotework.tracker.LocalStorage
 import com.remotework.tracker.TrackerRepository
@@ -102,6 +103,8 @@ class FeatureScreenshotsTest {
         val monitor = FlexMonitor.compute(demo)!!
         assertEquals(41.5, monitor.current, 1e-9)
         assertEquals(listOf("2030-11-25", "2030-11-26", "2030-11-27", "2030-11-28", "2030-11-29"), monitor.plan.days.map { it.datum })
+        val quarter3 = FinalReport.build(demo.monatlicheHistorie).quarters.single { it.quartal == "Q3/2030" }
+        assertEquals(FinalReport.Rating.GOOD, quarter3.rating)
         repository.saveState(demo)
         scenario = ActivityScenario.launch(MainActivity::class.java)
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Remote Work Tracker").fetchSemanticsNodes().isNotEmpty() }
