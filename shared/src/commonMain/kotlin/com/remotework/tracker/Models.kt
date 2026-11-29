@@ -13,10 +13,33 @@ data class WorkEntry(
     val totalStundenHeute: Double,
     val pauseWarning: String? = null,
     /** [SOURCE_PDF_IMPORT] for entries loaded from a statement, null for manual entries. */
-    val source: String? = null
+    val source: String? = null,
+    /** Where the day was worked: [WorkLocations.REMOTE], [WorkLocations.OFFICE] or [WorkLocations.MIXED]; null in older data. */
+    val location: String? = null,
+    /** True for an imported entry that was changed by hand (it stays an import, a newer statement can correct it). */
+    val edited: Boolean = false
 )
 
 const val SOURCE_PDF_IMPORT = "pdf_import"
+
+/** Work location of an entry (stored as text so older and damaged data never break loading). */
+object WorkLocations {
+    const val REMOTE = "remote"
+    const val OFFICE = "office"
+    const val MIXED = "mixed"
+    val ALL = listOf(REMOTE, OFFICE, MIXED)
+
+    /** Where a day was worked, derived from its hours: all remote, none remote, or a mix. */
+    fun fromHours(remoteHours: Double, totalHours: Double): String = when {
+        remoteHours <= 0.005 -> if (totalHours > 0.005) OFFICE else REMOTE
+        kotlin.math.abs(remoteHours - totalHours) <= 0.005 -> REMOTE
+        else -> MIXED
+    }
+
+    /** The stored location, or the one that follows from the hours for entries without one. */
+    fun of(entry: WorkEntry): String =
+        entry.location?.takeIf { it in ALL } ?: fromHours(entry.remoteStundenHeute, entry.totalStundenHeute)
+}
 
 @Serializable
 data class MonthData(
@@ -46,7 +69,9 @@ data class TrackerState(
     /** Flextime balance of the last imported statement (null until a statement with a balance is imported). */
     val gleitzeitSaldo: FlexBalance? = null,
     /** Flextime per month (balance at the start/end and change), one entry per imported statement month. */
-    val gleitzeitVerlauf: List<FlexEntry> = emptyList()
+    val gleitzeitVerlauf: List<FlexEntry> = emptyList(),
+    /** Working days marked for the flextime plan: ISO date -> [FlexMonitor.FLEX_DAY] or [FlexMonitor.LEAVE]. */
+    val flexFreeDays: Map<String, String> = emptyMap()
 )
 
 object MonthNames {

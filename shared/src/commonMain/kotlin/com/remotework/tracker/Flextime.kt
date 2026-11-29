@@ -20,8 +20,9 @@ import kotlin.math.round
  * the change during the month ([FlexEntry.aktuell]) and the balance at the end of the month ([FlexEntry.gesamt]).
  * They are kept in [TrackerState.gleitzeitVerlauf], one entry per month.
  *
- * Thresholds of the employee portal (balance at the end of the month): above 40 hours yellow, above 60 hours red
- * (the hours above 60 are cut off at the end of the month), the same below -40 / -60 hours.
+ * Limits (hours): at the end of a month the balance must not be above 40 hours ([Flextime.LIMIT]); above that it is
+ * red and the team leader or head of department has to be informed. From 35 hours on it is yellow (close to the
+ * limit). Hours above 60 are cut off at the end of the month. Below zero: below -40 hours yellow, below -60 hours red.
  */
 @Serializable
 data class FlexEntry(
@@ -84,14 +85,16 @@ data class AdviceItem(val code: AdviceCode, val priority: Priority, val values: 
 data class Advice(val asOf: MonthRef?, val balance: Double?, val status: FlexStatus?, val trend: Double?, val items: List<AdviceItem>)
 
 object Flextime {
-    const val YELLOW_LIMIT = 40.0
-    const val RED_LIMIT = 60.0
-    const val TARGET_BUFFER = 30.0          // comfortable level below the yellow limit, the goal of the proposals
+    const val LIMIT = 40.0                  // the balance must not be above this at the end of a month (red above)
+    const val WARN_FROM = 35.0              // yellow from here on (close to the limit)
+    const val CAP_LIMIT = 60.0              // hours above this are cut off at the end of the month
+    const val NEG_YELLOW = 40.0             // below -40 h yellow
+    const val NEG_RED = 60.0                // below -60 h red
+    const val TARGET_BUFFER = 30.0          // comfortable level below the limit, the goal of the proposals
     const val LONG_DAY_HOURS = 10.0
     private const val MAX_ABS_HOURS = 10000.0
     private const val EARLIEST_START = 6 * 60   // work before 06:00 does not count
     private const val LATEST_END = 20 * 60      // work after 20:00 does not count
-    private const val HIGH_FROM = 50.0          // from here on the proposals are urgent
     private const val MIN_HORIZON_WORKDAYS = 5  // fewer working days left in the month: plan until the end of the next month
     private const val TREND_MONTHS = 3
     private const val MIN_TREND_PER_MONTH = 0.5
@@ -101,14 +104,14 @@ object Flextime {
     private fun r2(v: Double) = round(v * 100.0) / 100.0
     private fun r1(v: Double) = round(v * 10.0) / 10.0
 
-    /** Traffic light of a month-end balance; null without a usable number. */
+    /** Traffic light of a balance: red above 40 h, yellow above 35 h, yellow below -40 h, red below -60 h; null without a number. */
     fun status(balance: Double?): FlexStatus? {
         if (balance == null || balance.isNaN()) return null
         return when {
-            balance > RED_LIMIT -> FlexStatus.RED_POS
-            balance > YELLOW_LIMIT -> FlexStatus.YELLOW_POS
-            balance < -RED_LIMIT -> FlexStatus.RED_NEG
-            balance < -YELLOW_LIMIT -> FlexStatus.YELLOW_NEG
+            balance > LIMIT -> FlexStatus.RED_POS
+            balance > WARN_FROM -> FlexStatus.YELLOW_POS
+            balance < -NEG_RED -> FlexStatus.RED_NEG
+            balance < -NEG_YELLOW -> FlexStatus.YELLOW_NEG
             else -> FlexStatus.OK
         }
     }
@@ -292,7 +295,7 @@ object Flextime {
 
     /**
      * Proposals from the latest month-end balance: what to do to get below the buffer (flextime days or shorter
-     * days), when to talk to the manager, what the trend means and which habits of the last month cause the overtime.
+     * days), when the supervisor has to be informed (above 40 h), what the trend means and which habits of the last month cause the overtime.
      * Nothing is changed by this. [analysis] is [analyzeMonth] of the latest month (optional).
      */
     fun advice(state: TrackerState, today: LocalDate = TrackerCalculations.getCurrentDate(),
@@ -318,28 +321,29 @@ object Flextime {
             items.add(AdviceItem(code, priority, values.toMap(), until))
         }
 
-        if (now == FlexStatus.RED_POS) add(AdviceCode.CAP_CUT, Priority.HIGH, null, "over" to r2(balance - RED_LIMIT), "limit" to RED_LIMIT)
+        val overLimit = balance > LIMIT
+        if (balance > CAP_LIMIT) add(AdviceCode.CAP_CUT, Priority.HIGH, null, "over" to r2(balance - CAP_LIMIT), "limit" to CAP_LIMIT)
         if (balance > TARGET_BUFFER) {
             val need = r2(balance - TARGET_BUFFER)
-            val priority = if (balance >= HIGH_FROM || now == FlexStatus.RED_POS) Priority.HIGH else Priority.MEDIUM
-            if (now == FlexStatus.YELLOW_POS || now == FlexStatus.RED_POS) {
-                add(AdviceCode.REDUCE, priority, null, "balance" to balance, "over" to r2(balance - YELLOW_LIMIT),
-                    "limit" to YELLOW_LIMIT, "target" to TARGET_BUFFER, "need" to need)
+            val priority = if (overLimit) Priority.HIGH else Priority.MEDIUM
+            if (overLimit) {
+                add(AdviceCode.REDUCE, priority, null, "balance" to balance, "over" to r2(balance - LIMIT),
+                    "limit" to LIMIT, "target" to TARGET_BUFFER, "need" to need)
             } else {
-                add(AdviceCode.NEAR_LIMIT, priority, null, "balance" to balance, "toLimit" to r2(YELLOW_LIMIT - balance),
-                    "limit" to YELLOW_LIMIT, "target" to TARGET_BUFFER, "need" to need)
+                add(AdviceCode.NEAR_LIMIT, priority, null, "balance" to balance, "toLimit" to r2(LIMIT - balance),
+                    "limit" to LIMIT, "target" to TARGET_BUFFER, "need" to need)
             }
             val full = floor(need / perDay)
             add(AdviceCode.FLEX_DAYS, priority, null, "days" to r1(need / perDay), "fullDays" to full,
                 "rest" to r2(need - full * perDay), "soll" to perDay)
             if (plan.isNotEmpty()) add(AdviceCode.SHORTER_DAYS, priority, plan.last().toString(),
                 "perDay" to r2(need / plan.size), "workdays" to plan.size.toDouble())
-            if (balance >= HIGH_FROM || now == FlexStatus.RED_POS) add(AdviceCode.APPROVAL, Priority.MEDIUM)
+            if (overLimit) add(AdviceCode.APPROVAL, Priority.HIGH, null, "limit" to LIMIT)
             if (trend != null && trend > MIN_TREND_PER_MONTH) add(AdviceCode.TREND_UP_OVER, Priority.MEDIUM, null, "trend" to trend)
         } else if (trend != null && trend > MIN_TREND_PER_MONTH) {
-            val months = (YELLOW_LIMIT - balance) / trend
+            val months = (LIMIT - balance) / trend
             if (months <= MAX_TREND_WARNING_MONTHS) add(AdviceCode.TREND_UP, Priority.MEDIUM, null,
-                "trend" to trend, "months" to r1(months), "limit" to YELLOW_LIMIT)
+                "trend" to trend, "months" to r1(months), "limit" to LIMIT)
         }
 
         if (balance > 10 && analysis != null) {

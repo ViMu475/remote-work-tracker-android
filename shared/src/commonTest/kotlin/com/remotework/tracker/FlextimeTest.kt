@@ -35,10 +35,10 @@ class FlextimeTest {
     // ---- traffic light ----
 
     @Test
-    fun statusThresholdsOfTheEmployeePortal() {
+    fun above40HoursIsRedFrom35HoursYellow() {
         val expected = listOf(
-            0.0 to FlexStatus.OK, 39.99 to FlexStatus.OK, 40.0 to FlexStatus.OK, 40.01 to FlexStatus.YELLOW_POS,
-            59.99 to FlexStatus.YELLOW_POS, 60.0 to FlexStatus.YELLOW_POS, 60.01 to FlexStatus.RED_POS, 250.0 to FlexStatus.RED_POS,
+            0.0 to FlexStatus.OK, 35.0 to FlexStatus.OK, 35.01 to FlexStatus.YELLOW_POS, 39.99 to FlexStatus.YELLOW_POS,
+            40.0 to FlexStatus.YELLOW_POS, 40.01 to FlexStatus.RED_POS, 60.01 to FlexStatus.RED_POS, 250.0 to FlexStatus.RED_POS,
             -40.0 to FlexStatus.OK, -40.01 to FlexStatus.YELLOW_NEG, -60.0 to FlexStatus.YELLOW_NEG, -60.01 to FlexStatus.RED_NEG
         )
         for ((balance, status) in expected) assertEquals(status, Flextime.status(balance), "balance $balance")
@@ -118,9 +118,9 @@ class FlextimeTest {
 
     @Test
     fun summaryCountsTheYellowAndRedMonths() {
-        val s = Flextime.summarize(series(10.0, 45.0, 55.0, 70.0, -45.0, 5.0))
-        assertEquals(3, s.monthsYellow)
-        assertEquals(1, s.monthsRed)
+        val s = Flextime.summarize(series(10.0, 38.0, 45.0, 70.0, -45.0, 5.0))
+        assertEquals(2, s.monthsYellow)
+        assertEquals(2, s.monthsRed)
         assertEquals(FlexStatus.OK, s.status)
         assertEquals(5.0, s.latest!!, tol)
         assertEquals(-45.0, s.min!!, tol)
@@ -298,22 +298,29 @@ class FlextimeTest {
     }
 
     @Test
-    fun yellowBalanceGetsAPlanToGetBelowTheBuffer() {
+    fun aBalanceAboveTheLimitGetsAnUrgentPlanToGetBelowTheBuffer() {
         val a = advice(45.0)
-        assertEquals(FlexStatus.YELLOW_POS, a.status)
-        assertEquals(listOf(AdviceCode.REDUCE, AdviceCode.FLEX_DAYS, AdviceCode.SHORTER_DAYS), a.codes())
+        assertEquals(FlexStatus.RED_POS, a.status)
+        assertEquals(listOf(AdviceCode.REDUCE, AdviceCode.FLEX_DAYS, AdviceCode.SHORTER_DAYS, AdviceCode.APPROVAL), a.codes())
         assertEquals(mapOf("balance" to 45.0, "over" to 5.0, "limit" to 40.0, "target" to 30.0, "need" to 15.0), a.item(AdviceCode.REDUCE).values)
         assertEquals(mapOf("days" to 1.9, "fullDays" to 1.0, "rest" to 7.0, "soll" to 8.0), a.item(AdviceCode.FLEX_DAYS).values)
         assertEquals(mapOf("perDay" to 0.88, "workdays" to 17.0), a.item(AdviceCode.SHORTER_DAYS).values)
         assertEquals("2026-11-30", a.item(AdviceCode.SHORTER_DAYS).until)
-        assertTrue(a.items.all { it.priority == Priority.MEDIUM })
+        assertTrue(a.items.all { it.priority == Priority.HIGH })
     }
 
     @Test
-    fun aHighBalanceIsUrgentAndAsksToTalkToTheManager() {
-        val a = advice(55.0)
-        assertEquals(listOf(Priority.HIGH, Priority.HIGH, Priority.HIGH), a.items.take(3).map { it.priority })
-        assertEquals(Priority.MEDIUM, a.item(AdviceCode.APPROVAL).priority)
+    fun aboveTheLimitTheTeamLeaderMustBeInformed() {
+        val a = advice(40.5)
+        assertEquals(AdviceItem(AdviceCode.APPROVAL, Priority.HIGH, mapOf("limit" to 40.0)), a.item(AdviceCode.APPROVAL))
+    }
+
+    @Test
+    fun atTheLimitNoOneHasToBeInformed() {
+        val a = advice(40.0)
+        assertFalse(AdviceCode.APPROVAL in a.codes())
+        assertTrue(AdviceCode.NEAR_LIMIT in a.codes())
+        assertEquals(FlexStatus.YELLOW_POS, a.status)
     }
 
     @Test
@@ -325,7 +332,7 @@ class FlextimeTest {
     }
 
     @Test
-    fun closeToTheYellowLimitIsAWarningBeforeItHappens() {
+    fun closeToTheLimitIsAWarningBeforeItHappens() {
         val a = advice(35.0)
         assertTrue(AdviceCode.NEAR_LIMIT in a.codes())
         assertFalse(AdviceCode.REDUCE in a.codes())
@@ -440,7 +447,7 @@ class FlextimeTest {
 
     @Test
     fun reportStatusPerMonthAndQuarter() {
-        val flex = series(10.0, 45.0, 61.0)
+        val flex = series(10.0, 38.0, 41.0)
         val q = FinalReport.build(listOf(hist("Januar"), hist("Februar"), hist("März")), flex).quarters.single()
         assertEquals(listOf(FlexStatus.OK, FlexStatus.YELLOW_POS, FlexStatus.RED_POS), q.months.map { it.flexStatus })
         assertEquals(FlexStatus.RED_POS, q.flexStatus)

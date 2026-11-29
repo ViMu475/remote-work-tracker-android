@@ -56,6 +56,15 @@ class TrackerRepository(private val storage: LocalStorage) {
         storage.clear(stateKey)
     }
 
+    private val locationKey = "last_location"
+
+    /** The work location chosen for the last new entry ([WorkLocations.REMOTE] by default). */
+    fun loadLastLocation(): String = storage.load(locationKey)?.takeIf { it in WorkLocations.ALL } ?: WorkLocations.REMOTE
+
+    fun saveLastLocation(location: String) {
+        if (location in WorkLocations.ALL) storage.save(locationKey, location)
+    }
+
     private fun createDefaultState(): TrackerState {
         val currentDate = TrackerCalculations.getCurrentDate()
         val currentMonth = MonthNames.getMonthName(currentDate.monthNumber)
@@ -86,14 +95,33 @@ class TrackerRepository(private val storage: LocalStorage) {
 
     /** Returns an error message for invalid times, pause or remote hours, otherwise null. */
     private fun validateEntryInput(
-        startTime: String, endTime: String, pauseMinutes: Double, remoteHours: Double?
+        startTime: String, endTime: String, pauseMinutes: Double, remoteHours: Double?, location: String? = null
     ): String? {
         if (!TrackerCalculations.isValidTime(startTime) || !TrackerCalculations.isValidTime(endTime) ||
             startTime == endTime
         ) return "Ungültige Zeitangabe!"
         if (!pauseMinutes.isFinite() || pauseMinutes < 0) return "Ungültige Pause!"
-        if (remoteHours != null && (!remoteHours.isFinite() || remoteHours < 0)) return "Ungültige Remote-Stunden!"
+        if (location != null && location !in WorkLocations.ALL) return "Ungültiger Arbeitsort"
+        // a remote or office day ignores stray remote hours
+        val readsHours = location == null || location == WorkLocations.MIXED
+        if (readsHours && remoteHours != null && (!remoteHours.isFinite() || remoteHours < 0)) return "Ungültige Remote-Stunden!"
+        if (location == WorkLocations.MIXED && remoteHours == null) return "Remote-Stunden fehlen (gemischter Tag)"
         return null
+    }
+
+    /**
+     * (remote hours, location) of an entry with [net] hours, or an error text. [location] is remote, office or mixed;
+     * only a mixed day reads [remoteHours]. Without a location the older rule applies: [remoteHours], null meaning
+     * the whole day remote; the location then follows from the hours.
+     */
+    private fun remoteFor(location: String?, remoteHours: Double?, net: Double): Pair<Pair<Double, String>?, String?> {
+        when (location) {
+            WorkLocations.REMOTE -> return (net to WorkLocations.REMOTE) to null
+            WorkLocations.OFFICE -> return (0.0 to WorkLocations.OFFICE) to null
+        }
+        val remote = remoteHours ?: net
+        if (remote > net) return null to "Remote-Stunden ($remote h) > Netto ($net h)"
+        return (remote to WorkLocations.fromHours(remote, net)) to null
     }
 
     fun addWorkEntry(
@@ -102,20 +130,43 @@ class TrackerRepository(private val storage: LocalStorage) {
         startTime: String,
         endTime: String,
         pauseMinutes: Double,
-        remoteHours: Double?
-    ): OperationResult = addEntry(state, datum, startTime, endTime, pauseMinutes, remoteHours, null)
+        remoteHours: Double?,
+        location: String? = null
+    ): OperationResult = addEntry(state, datum, startTime, endTime, pauseMinutes, remoteHours, null, location)
+
+    /**
+     * A statement balance with only plausible figures: NaN / absurdly large numbers, a damaged key date, damaged
+     * credited days and carried hours are dropped. Null without any usable figure.
+     */
+    fun cleanFlexBalance(balance: FlexBalance?): FlexBalance? {
+        if (balance == null) return null
+        fun ok(v: Double?) = v?.takeIf { it.isFinite() && kotlin.math.abs(it) < 10000.0 }
+        val credited = LinkedHashMap<String, Double>()
+        for ((day, h) in balance.credited.entries.take(62)) {
+            val d = FlexMonitor.iso(day) ?: continue
+            if (h.isFinite() && h in -24.0..24.0) credited[d.toString()] = kotlin.math.round(h * 100.0) / 100.0
+        }
+        val clean = balance.copy(
+            previous = ok(balance.previous), current = ok(balance.current), total = ok(balance.total),
+            keyDate = FlexMonitor.iso(balance.keyDate)?.toString(), credited = credited,
+            carried = ok(balance.carried)?.let { kotlin.math.round(it * 100.0) / 100.0 },
+            carriedUntil = FlexMonitor.iso(balance.carriedUntil)?.toString()
+        )
+        if (clean.previous == null && clean.current == null && clean.total == null) return null
+        return clean
+    }
 
     /**
      * Stores the flextime balance read from a statement. Figures that are not plausible (NaN, absurdly large)
-     * are dropped; without any usable figure the state stays unchanged.
+     * are dropped; without any usable figure the state stays unchanged. A statement starts a fresh balance (hours
+     * carried from closed months are dropped), and an older statement (year, month, key date) never replaces the
+     * balance of a newer one; it still gets its point in the flextime trend.
      */
     fun withFlexBalance(state: TrackerState, balance: FlexBalance?): TrackerState {
-        if (balance == null) return state
-        fun ok(v: Double?) = v?.takeIf { it.isFinite() && kotlin.math.abs(it) < 10000.0 }
-        val clean = balance.copy(previous = ok(balance.previous), current = ok(balance.current), total = ok(balance.total))
-        if (clean.previous == null && clean.current == null && clean.total == null) return state
-        // the latest balance for the dashboard, and the figures of this month for the flextime trend
-        return Flextime.record(state.copy(gleitzeitSaldo = clean), clean)
+        val clean = cleanFlexBalance(balance)?.copy(carried = null, carriedUntil = null) ?: return state
+        val newer = FlexMonitor.isNotOlder(clean, state.gleitzeitSaldo)
+        // the latest balance for the dashboard and the monitor, and the figures of this month for the flextime trend
+        return Flextime.record(if (newer) state.copy(gleitzeitSaldo = clean) else state, clean)
     }
 
     /**
@@ -130,16 +181,69 @@ class TrackerRepository(private val storage: LocalStorage) {
         pauseMinutes: Double,
         remoteHours: Double?
     ): OperationResult {
-        // Loading the same statement again corrects the earlier import in place (same day, start and end)
-        val same = state.dailyRecords[datum]?.firstOrNull {
-            it.source == SOURCE_PDF_IMPORT && it.startTime == startTime && it.endTime == endTime
+        // the statement says remote work or at work for every booking
+        val location = if (remoteHours == null) WorkLocations.REMOTE else if (remoteHours <= 0.005) WorkLocations.OFFICE else null
+        val day = state.dailyRecords[datum] ?: emptyList()
+        // Loading the same statement again corrects the earlier import in place (same day, start and end).
+        // An imported entry the user edited (e.g. a missing clock-out filled in) is replaced by a newer statement
+        // whose session overlaps it: the statement is the authority again (the earliest if several overlap).
+        // Unedited imports and entries made by hand are never replaced; an overlap with them is still an error.
+        val same = day.firstOrNull { it.source == SOURCE_PDF_IMPORT && it.startTime == startTime && it.endTime == endTime }
+            ?: day.filter {
+                it.source == SOURCE_PDF_IMPORT && it.edited &&
+                    TrackerCalculations.checkTimeOverlap(datum, startTime, endTime, listOf(it)) != null
+            }.minByOrNull { it.startTime }
+        if (same == null) return addEntry(state, datum, startTime, endTime, pauseMinutes, remoteHours, SOURCE_PDF_IMPORT, location)
+        val without = state.copy(dailyRecords = state.dailyRecords + (datum to day.filter { it.id != same.id }))
+        val corrected = addEntry(without, datum, startTime, endTime, pauseMinutes, remoteHours, SOURCE_PDF_IMPORT, location)
+        return if (corrected.state != null) corrected else addEntry(state, datum, startTime, endTime, pauseMinutes, remoteHours, SOURCE_PDF_IMPORT, location)
+    }
+
+    /**
+     * Imports the bookings and the flextime balance of one statement. With [replaceMonth] (year, month of the
+     * statement) the earlier statement entries of that month are dropped first (a second import corrects), except
+     * imported entries the user edited: they stay unless a booking of the new statement overlaps them.
+     */
+    fun importStatement(
+        state: TrackerState,
+        entries: List<ParsedWorkEntry>,
+        flexBalance: FlexBalance?,
+        replaceMonth: MonthRef? = null
+    ): StatementImportResult {
+        var s = if (replaceMonth != null) replaceStatementEntries(state, replaceMonth.year, replaceMonth.month, entries) else state
+        var imported = 0
+        var remote = 0
+        val errors = ArrayList<String>()
+        for (entry in entries) {
+            val result = importWorkEntry(s, entry.datum, entry.startTime, entry.endTime, entry.pauseMinutes, if (entry.isRemote) null else 0.0)
+            val next = result.state
+            if (next != null) {
+                s = next
+                imported++
+                if (entry.isRemote) remote++
+            } else {
+                errors.add("${entry.datum}: ${result.error ?: ""}")
+            }
         }
-        if (same == null) return addEntry(state, datum, startTime, endTime, pauseMinutes, remoteHours, SOURCE_PDF_IMPORT)
-        val without = state.copy(
-            dailyRecords = state.dailyRecords + (datum to (state.dailyRecords[datum] ?: emptyList()).filter { it.id != same.id })
-        )
-        val corrected = addEntry(without, datum, startTime, endTime, pauseMinutes, remoteHours, SOURCE_PDF_IMPORT)
-        return if (corrected.state != null) corrected else addEntry(state, datum, startTime, endTime, pauseMinutes, remoteHours, SOURCE_PDF_IMPORT)
+        return StatementImportResult(withFlexBalance(s, flexBalance), imported, remote, errors)
+    }
+
+    private fun replaceStatementEntries(state: TrackerState, year: Int, month: Int, incoming: List<ParsedWorkEntry>): TrackerState {
+        val prefix = "$year-${month.toString().padStart(2, '0')}-"
+        val newByDay = incoming.groupBy { it.datum }
+        val records = state.dailyRecords.toMutableMap()
+        for (datum in records.keys.filter { it.startsWith(prefix) }) {
+            val sessions = newByDay[datum] ?: emptyList()
+            val kept = records.getValue(datum).filter { e ->
+                val replaced = e.source == SOURCE_PDF_IMPORT && (!e.edited || sessions.any {
+                    TrackerCalculations.checkTimeOverlap(datum, e.startTime, e.endTime,
+                        listOf(WorkEntry("", datum, it.startTime, it.endTime, 0.0, 0.0, 0.0))) != null
+                })
+                !replaced
+            }
+            if (kept.isEmpty()) records.remove(datum) else records[datum] = kept
+        }
+        return recalculateMonthlyTotals(state.copy(dailyRecords = records))
     }
 
     private fun addEntry(
@@ -149,7 +253,8 @@ class TrackerRepository(private val storage: LocalStorage) {
         endTime: String,
         pauseMinutes: Double,
         remoteHours: Double?,
-        source: String?
+        source: String?,
+        location: String? = null
     ): OperationResult {
         // Validate date
         val validation = TrackerCalculations.isValidWorkingDay(datum)
@@ -157,7 +262,7 @@ class TrackerRepository(private val storage: LocalStorage) {
             return OperationResult(error = validation.errorMessage)
         }
 
-        validateEntryInput(startTime, endTime, pauseMinutes, remoteHours)?.let {
+        validateEntryInput(startTime, endTime, pauseMinutes, remoteHours, location)?.let {
             return OperationResult(error = it)
         }
 
@@ -174,10 +279,9 @@ class TrackerRepository(private val storage: LocalStorage) {
             return OperationResult(error = "Ungültige Zeitangabe!")
         }
 
-        val actualRemoteHours = remoteHours ?: timeResult.netHours
-        if (actualRemoteHours > timeResult.netHours) {
-            return OperationResult(error = "Remote-Stunden ($actualRemoteHours h) > Netto (${timeResult.netHours} h)")
-        }
+        val (resolved, remoteError) = remoteFor(location, remoteHours, timeResult.netHours)
+        if (resolved == null) return OperationResult(error = remoteError)
+        val (actualRemoteHours, actualLocation) = resolved
 
         // Create entry
         val entryId = "$datum|$startTime|$endTime|${Clock.System.now().toEpochMilliseconds()}"
@@ -190,7 +294,8 @@ class TrackerRepository(private val storage: LocalStorage) {
             remoteStundenHeute = actualRemoteHours,
             totalStundenHeute = timeResult.netHours,
             pauseWarning = if (source == SOURCE_PDF_IMPORT) null else timeResult.pauseWarning,
-            source = source
+            source = source,
+            location = actualLocation
         )
 
         // Update state
@@ -202,6 +307,14 @@ class TrackerRepository(private val storage: LocalStorage) {
         val newState = recalculateMonthlyTotals(state.copy(dailyRecords = updatedRecords))
         return OperationResult(state = newState)
     }
+
+    /**
+     * Deletes every daily entry. Without its entries the flextime monitor has nothing to stand on: the statement
+     * balance and the free days are dropped as well (it starts again with the next statement); the month-end balances
+     * of earlier statements stay in the flextime trend.
+     */
+    fun deleteAllEntries(state: TrackerState): TrackerState =
+        recalculateMonthlyTotals(FlexMonitor.reset(state.copy(dailyRecords = emptyMap())))
 
     fun deleteEntry(state: TrackerState, entryId: String): TrackerState {
         val updatedRecords = state.dailyRecords.toMutableMap()
@@ -448,6 +561,14 @@ class TrackerRepository(private val storage: LocalStorage) {
      * Close a specific month and move its entries to history
      */
     fun closeSpecificMonth(state: TrackerState, year: Int, monthNum: Int): Pair<TrackerState, String?> {
+        if (!monthHasEntries(state, year, monthNum) &&
+            state.monatlicheHistorie.none { it.monat == MonthNames.getMonthName(monthNum) && it.jahr == year }
+        ) return Pair(state, null)
+        // the month's entries leave: keep what they added to the flextime balance first, so it does not jump
+        return closeMonthEntries(FlexMonitor.foldMonth(state, year, monthNum).first, year, monthNum)
+    }
+
+    private fun closeMonthEntries(state: TrackerState, year: Int, monthNum: Int): Pair<TrackerState, String?> {
         val monthName = MonthNames.getMonthName(monthNum)
 
         // Calculate month data for this specific month
@@ -627,14 +748,17 @@ class TrackerRepository(private val storage: LocalStorage) {
             currentMonthData = parsed.currentMonthData.copy(monat = monthName, jahr = parsed.aktuellesJahr),
             currentQuartal = TrackerCalculations.getQuartalForMonth(monthName, parsed.aktuellesJahr),
             gleitzeitSaldo = null,
-            gleitzeitVerlauf = Flextime.normalize(parsed.gleitzeitVerlauf)   // damaged entries are dropped, older backups have none
+            gleitzeitVerlauf = Flextime.normalize(parsed.gleitzeitVerlauf),   // damaged entries are dropped, older backups have none
+            flexFreeDays = FlexMonitor.freeDays(parsed).entries.sortedBy { it.key }.associate { it.key.toString() to it.value }
         )
         // The flextime balance is not covered by validateState: drop implausible figures and period data
-        val saldo = parsed.gleitzeitSaldo?.let {
+        // (key date, credited and carried hours of the monitor are kept)
+        val saldo = cleanFlexBalance(parsed.gleitzeitSaldo?.let {
             val periodOk = it.month in 1..12 && it.year in 2000..2100
             it.copy(year = if (periodOk) it.year else null, month = if (periodOk) it.month else null)
-        }
-        return OperationResult(state = recalculateMonthlyTotals(withFlexBalance(normalized, saldo)))
+        })
+        val withSaldo = if (saldo != null) Flextime.record(normalized.copy(gleitzeitSaldo = saldo), saldo) else normalized
+        return OperationResult(state = recalculateMonthlyTotals(withSaldo))
     }
 
     private fun validateState(s: TrackerState): String? {
@@ -676,7 +800,8 @@ class TrackerRepository(private val storage: LocalStorage) {
         startTime: String,
         endTime: String,
         pauseMinutes: Double,
-        remoteHours: Double?
+        remoteHours: Double?,
+        location: String? = null
     ): OperationResult {
         // Validate date
         val validation = TrackerCalculations.isValidWorkingDay(datum)
@@ -684,7 +809,7 @@ class TrackerRepository(private val storage: LocalStorage) {
             return OperationResult(error = validation.errorMessage)
         }
 
-        validateEntryInput(startTime, endTime, pauseMinutes, remoteHours)?.let {
+        validateEntryInput(startTime, endTime, pauseMinutes, remoteHours, location)?.let {
             return OperationResult(error = it)
         }
 
@@ -701,10 +826,10 @@ class TrackerRepository(private val storage: LocalStorage) {
             return OperationResult(error = "Ungültige Zeitangabe!")
         }
 
-        val actualRemoteHours = remoteHours ?: timeResult.netHours
-        if (actualRemoteHours > timeResult.netHours) {
-            return OperationResult(error = "Remote-Stunden ($actualRemoteHours h) > Netto (${timeResult.netHours} h)")
-        }
+        val (resolved, remoteError) = remoteFor(location, remoteHours, timeResult.netHours)
+        if (resolved == null) return OperationResult(error = remoteError)
+        val (actualRemoteHours, actualLocation) = resolved
+        val old = state.dailyRecords.values.firstNotNullOfOrNull { list -> list.firstOrNull { it.id == entryId } }
 
         // Remove old entry
         val updatedRecords = state.dailyRecords.toMutableMap()
@@ -729,7 +854,11 @@ class TrackerRepository(private val storage: LocalStorage) {
             pauseMinutes = pauseMinutes,
             remoteStundenHeute = actualRemoteHours,
             totalStundenHeute = timeResult.netHours,
-            pauseWarning = timeResult.pauseWarning
+            pauseWarning = timeResult.pauseWarning,
+            // an edited import stays an import (a later statement for that day can still correct it)
+            source = old?.source,
+            location = actualLocation,
+            edited = old?.source != null
         )
 
         val dayEntries = (updatedRecords[datum] ?: emptyList()).toMutableList()
@@ -786,3 +915,6 @@ class TrackerRepository(private val storage: LocalStorage) {
         return Pair(state, adjustMessage)
     }
 }
+
+/** Outcome of [TrackerRepository.importStatement]: the new state, imported bookings (of them remote) and errors per booking. */
+data class StatementImportResult(val state: TrackerState, val imported: Int, val remote: Int, val errors: List<String>)

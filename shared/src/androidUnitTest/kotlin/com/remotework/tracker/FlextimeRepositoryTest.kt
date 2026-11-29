@@ -50,7 +50,7 @@ class FlextimeRepositoryTest {
         var s = repo.withFlexBalance(state(), FlexBalance(1.0, 2.0, 3.0, 2025, 11))
         s = repo.withFlexBalance(s, FlexBalance(-1.0, 1.0, 0.0, 2025, 10))
         assertEquals(listOf(10, 11), s.gleitzeitVerlauf.map { it.monat })
-        assertEquals(0.0, s.gleitzeitSaldo!!.total!!, 1e-9)      // the balance of the last imported statement
+        assertEquals(3.0, s.gleitzeitSaldo!!.total!!, 1e-9)      // an older statement never replaces the balance of a newer one
     }
 
     @Test

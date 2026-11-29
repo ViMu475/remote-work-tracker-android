@@ -14,6 +14,9 @@ data class ParsedWorkEntry(
 /**
  * Flextime balance (hours) printed in the summary of a statement. Positive = credit.
  * [year]/[month] name the statement period the figures belong to.
+ * [keyDate] (ISO) is the last day the time system evaluated, [credited] the hours it credited per day (ISO date ->
+ * hours, the "Skel. Time" column). [carried]/[carriedUntil] hold what closed months added after the statement
+ * (see [FlexMonitor.foldMonth]); a new statement drops them.
  */
 @Serializable
 data class FlexBalance(
@@ -21,7 +24,11 @@ data class FlexBalance(
     val current: Double? = null,
     val total: Double? = null,
     val year: Int? = null,
-    val month: Int? = null
+    val month: Int? = null,
+    val keyDate: String? = null,
+    val credited: Map<String, Double> = emptyMap(),
+    val carried: Double? = null,
+    val carriedUntil: String? = null
 )
 
 // Pure text parsing of SAP time statements (no Android dependencies, unit-testable)
@@ -48,18 +55,67 @@ object SapTimeStatementParser {
         return if (m.groupValues[2].isNotEmpty()) -value else value
     }
 
-    /** Flextime balance of the statement, or null when the text has none. A trailing minus means negative. */
+    /**
+     * Flextime balance of the statement, or null when the text has none. A trailing minus means negative.
+     * It also carries the key date of the statement and the hours credited per day.
+     */
     fun parseFlexBalance(text: String): FlexBalance? {
         val previous = flexValue(flexPrevious, text)
         val current = flexValue(flexCurrent, text)
         val total = flexValue(flexTotal, text)
         if (previous == null && current == null && total == null) return null
         val range = dateRangePatternEn.find(text) ?: dateRangePatternDe.find(text)
+        val year = range?.groupValues?.get(2)?.toIntOrNull()
+        val month = range?.groupValues?.get(1)?.toIntOrNull()
         return FlexBalance(
             previous = previous, current = current, total = total,
-            year = range?.groupValues?.get(2)?.toIntOrNull(),
-            month = range?.groupValues?.get(1)?.toIntOrNull()
+            year = year, month = month,
+            keyDate = parseKeyDate(text),
+            credited = if (year != null && month != null) creditedDays(text, year, month) else emptyMap()
         )
+    }
+
+    private val keyDatePatterns = listOf(
+        Regex("""(?:Key\s+Date|Stichtag)\s+(\d{2})\.(\d{2})\.(\d{4})""", RegexOption.IGNORE_CASE),
+        Regex("""(?:up\s+to\s+and\s+including|bis\s+einschlie(?:ß|ss)lich)\s+(\d{2})\.(\d{2})\.(\d{4})""", RegexOption.IGNORE_CASE)
+    )
+    private val dayNumber = Regex(NUM)
+
+    /** ISO date up to which the time system evaluated the statement ("Key Date 25.11.2031"), or null. */
+    fun parseKeyDate(text: String): String? {
+        for (pattern in keyDatePatterns) {
+            val m = pattern.find(text) ?: continue
+            val (day, month, year) = m.destructured
+            val date = try { kotlinx.datetime.LocalDate(year.toInt(), month.toInt(), day.toInt()) } catch (e: Exception) { null }
+            if (date != null) return date.toString()
+        }
+        return null
+    }
+
+    /**
+     * Hours the time system credited on a day line ("Skel. Time"), or null. A day line ends with the columns
+     * hours, planned, credited, flex, overtime: the credited time is the third number from the end. Lines with
+     * fewer than four numbers (days off, continuation bookings) have none.
+     */
+    fun creditedHours(line: String): Double? {
+        val numbers = dayNumber.findAll(line).toList()
+        if (numbers.size < 4) return null
+        val m = numbers[numbers.size - 3]
+        val hours = m.groupValues[1].replace(".", "").replace(",", ".").toDoubleOrNull() ?: return null
+        return if (m.groupValues[2].isNotEmpty()) -hours else hours
+    }
+
+    /** ISO date -> credited hours of every day line of the statement month. */
+    private fun creditedDays(text: String, year: Int, month: Int): Map<String, Double> {
+        val out = LinkedHashMap<String, Double>()
+        for (line in text.split("\n")) {
+            val trimmed = line.trim()
+            val day = dayPattern.find(trimmed)?.groupValues?.get(1)?.toIntOrNull() ?: continue
+            val hours = creditedHours(trimmed) ?: continue
+            val date = try { kotlinx.datetime.LocalDate(year, month, day) } catch (e: Exception) { continue }
+            out[date.toString()] = hours
+        }
+        return out
     }
 
     private val timePattern = Regex("""(\d{2}):(\d{2})\s+(\d{2}):(\d{2})\s+(\d+[,\.]\d+)""")
