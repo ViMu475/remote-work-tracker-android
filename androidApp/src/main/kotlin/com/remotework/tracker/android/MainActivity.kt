@@ -798,7 +798,7 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
 
             // Month Overview
             item {
-                MonthOverviewCard(state.currentMonthData, state.aktuellerMonat, state.aktuellesJahr, state.currentQuartal, lang)
+                MonthOverviewCard(state.currentMonthData, monthNameText(state.aktuellerMonat, lang), state.aktuellesJahr, state.currentQuartal, lang)
             }
 
             // Remote Hours Progress
@@ -837,7 +837,7 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
             // Current Month Entries
             item {
                 SectionTitle(
-                    "${t("entries", lang)} (${state.aktuellerMonat} ${state.aktuellesJahr})",
+                    "${t("entries", lang)} (${monthNameText(state.aktuellerMonat, lang)} ${state.aktuellesJahr})",
                     modifier = Modifier.padding(top = 8.dp)
                 )
             }
@@ -1019,12 +1019,12 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
         AlertDialog(
             onDismissRequest = { showCloseConfirm = false },
             title = { Text(t("close_month", lang)) },
-            text = { Text("${t("confirm_close", lang)} (${state.aktuellerMonat} ${state.aktuellesJahr})") },
+            text = { Text("${t("confirm_close", lang)} (${monthNameText(state.aktuellerMonat, lang)} ${state.aktuellesJahr})") },
             confirmButton = {
                 Button(
                     onClick = {
                         showCloseConfirm = false
-                        val closedName = state.aktuellerMonat
+                        val closedName = monthNameText(state.aktuellerMonat, lang)
                         if (!repository.monthHasEntries(state, state.aktuellesJahr, currentMonthNum)) {
                             message = "$closedName ${t("month_empty", lang)}"
                         } else {
@@ -1648,7 +1648,7 @@ fun HistoryCard(month: MonthData, lang: String) {
     ) {
         Column(modifier = Modifier.padding(16.dp).semantics(mergeDescendants = true) {}) {
             Text(
-                "${month.monat} ${month.jahr}",
+                "${monthNameText(month.monat, lang)} ${month.jahr}",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -2005,7 +2005,7 @@ fun FinalReportDialog(report: FinalReport.Report, lang: String, onDismiss: () ->
                                         val rowFg = if (m.over) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
                                         CompositionLocalProvider(LocalContentColor provides rowFg) {
                                             ReportRow(
-                                                "${m.monat} ${m.jahr}",
+                                                "${monthNameText(m.monat, lang)} ${m.jahr}",
                                                 "${h(m.remote)} / ${h(m.maxRemote)} | ${fmtL(m.actualQuote, 2, lang)}%" +
                                                     (m.flexTotal?.let {
                                                         "\n${t("flex_short", lang)} ${signedHours(it, lang)}" +

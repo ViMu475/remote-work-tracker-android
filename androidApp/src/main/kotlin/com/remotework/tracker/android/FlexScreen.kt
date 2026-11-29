@@ -98,6 +98,12 @@ internal fun signedHours(v: Double, lang: String): String = (if (v > 0.004) "+" 
 internal fun monthShort(month: Int, lang: String): String =
     java.time.Month.of(month).getDisplayName(JavaTextStyle.SHORT, localeOf(lang)).trimEnd('.')
 
+/** A month name as stored in the state (German, e.g. "Oktober") in the app language ("October"). */
+internal fun monthNameText(storedName: String, lang: String): String {
+    val n = com.remotework.tracker.MonthNames.monthNumbers[storedName] ?: return storedName
+    return java.time.Month.of(n).getDisplayName(JavaTextStyle.FULL, localeOf(lang))
+}
+
 internal fun monthYearText(ref: MonthRef, lang: String): String =
     java.time.Month.of(ref.month).getDisplayName(JavaTextStyle.FULL, localeOf(lang)) + " " + ref.year
 

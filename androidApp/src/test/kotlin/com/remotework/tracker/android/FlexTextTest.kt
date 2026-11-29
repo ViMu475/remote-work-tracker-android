@@ -119,4 +119,12 @@ class FlexTextTest {
         assertTrue(flexStatusText(FlexStatus.RED_POS, "en").contains("40"))
         assertTrue(flexStatusText(FlexStatus.RED_NEG, "de").contains("−60"))
     }
+
+    @Test
+    fun storedGermanMonthNamesAreShownInTheAppLanguage() {
+        assertEquals("October", monthNameText("Oktober", "en"))
+        assertEquals("March", monthNameText("März", "en"))
+        assertEquals("Juli", monthNameText("Juli", "de"))
+        assertEquals("unknown", monthNameText("unknown", "en"))
+    }
 }

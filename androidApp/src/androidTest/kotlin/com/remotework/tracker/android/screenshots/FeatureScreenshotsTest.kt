@@ -27,6 +27,7 @@ import com.remotework.tracker.FlexMonitor
 import com.remotework.tracker.LocalStorage
 import com.remotework.tracker.TrackerRepository
 import com.remotework.tracker.android.MainActivity
+import com.remotework.tracker.android.t
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
@@ -37,7 +38,8 @@ import org.junit.runner.RunWith
 import java.time.LocalDate
 
 /**
- * Feature screenshots (German, fictional demo data of [DemoData]). Not part of the normal test run: it only runs
+ * Feature screenshots (fictional demo data of [DemoData]) in German (Google Play) or, with the argument
+ * `featureScreenshotsLang=en`, in English (README). Not part of the normal test run: it only runs
  * with the instrumentation argument `featureScreenshots=true` on an emulator whose clock shows Monday 25.11.2030,
  * see tools/screenshots/android_feature_screenshots.sh, which also prepares the status bar, the keyboard and the
  * statement PDF and pulls the images. The PNGs are written by `screencap` (shell user) to [OUT_DIR].
@@ -52,6 +54,8 @@ class FeatureScreenshotsTest {
     private val context = instrumentation.targetContext
     private val repository = TrackerRepository(LocalStorage(context))
     private var scenario: ActivityScenario<MainActivity>? = null
+    /** App language of the shots: instrumentation argument `featureScreenshotsLang` (de or en, default de). */
+    private val lang = InstrumentationRegistry.getArguments().getString("featureScreenshotsLang")?.takeIf { it == "en" } ?: "de"
     private val density get() = context.resources.displayMetrics.density
 
     @Before
@@ -73,9 +77,10 @@ class FeatureScreenshotsTest {
             android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).use { it.readBytes().toString(Charsets.UTF_8) }
         }
 
-    private fun shot(name: String) {
+    private fun shot(key: String) {
         compose.waitForIdle()
         Thread.sleep(1200)                                  // ripples, dialog fade-in, cursor
+        val name = (if (lang == "en") NAMES_EN else NAMES_DE).getValue(key)
         shell("screencap -p $OUT_DIR/$name.png")
     }
 
@@ -99,7 +104,7 @@ class FeatureScreenshotsTest {
 
     @Test
     fun featureScreenshots() {
-        val demo = DemoData.build(repository)
+        val demo = DemoData.build(repository).copy(language = lang)   // the EN/DE setting of the app
         val monitor = FlexMonitor.compute(demo)!!
         assertEquals(41.5, monitor.current, 1e-9)
         assertEquals(listOf("2030-11-25", "2030-11-26", "2030-11-27", "2030-11-28", "2030-11-29"), monitor.plan.days.map { it.datum })
@@ -110,72 +115,72 @@ class FeatureScreenshotsTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Remote Work Tracker").fetchSemanticsNodes().isNotEmpty() }
 
         // 1. overview: remote hours left, progress, month and quarter
-        shot("01-uebersicht")
+        shot("overview")
 
         // 2. the flextime monitor: red tile, notice to inform the supervisor
         alignTop(hasTestTag("flex_monitor"))
-        shot("02-gleitzeit-ueberwachung")
+        shot("monitor")
 
         // 3. the plan for the rest of November, with the selector of one day open
-        alignTop(hasText("So bleibst du am Monatsende", substring = true), marginDp = 4f)
+        alignTop(hasText(t("fmon_plan_title", lang).substringBefore("%"), substring = true), marginDp = 4f)
         compose.onNodeWithTag("fmon_plan_2030-11-27").performClick()
-        shot("03-plan")
-        compose.onNode(hasText("Arbeiten") and hasAnyAncestor(isPopup())).performClick()   // same choice: closes the menu
+        shot("plan")
+        compose.onNode(hasText(t("fmon_kind_work", lang)) and hasAnyAncestor(isPopup())).performClick()   // same choice: closes the menu
         compose.waitForIdle()
 
         // 4. a new entry with the live preview (not saved)
         toTop()
-        compose.onNodeWithContentDescription("Eintrag hinzufügen").performClick()
-        compose.onNodeWithText("Datum (YYYY-MM-DD)").performTextReplacement("2030-11-25")
-        compose.onNodeWithText("Start (HH:MM)").performTextReplacement("08:00")
-        compose.onNodeWithText("Ende (HH:MM)").performTextReplacement("15:30")
-        compose.onNodeWithText("Pause (Minuten)").performTextReplacement("30")
+        compose.onNodeWithContentDescription(t("add_entry", lang)).performClick()
+        compose.onNodeWithText(t("date_label", lang)).performTextReplacement("2030-11-25")
+        compose.onNodeWithText(t("start_label", lang)).performTextReplacement("08:00")
+        compose.onNodeWithText(t("end_label", lang)).performTextReplacement("15:30")
+        compose.onNodeWithText(t("pause_label", lang)).performTextReplacement("30")
         compose.onNodeWithTag("location_mixed").performScrollTo().performClick()
         compose.onNodeWithTag("remote_hours").performTextReplacement("3")
         compose.onNodeWithTag("flex_preview").performScrollTo()
-        shot("04-neuer-eintrag")
-        compose.onNodeWithText("Abbrechen").performClick()
+        shot("entry")
+        compose.onNodeWithText(t("cancel", lang)).performClick()
         compose.waitForIdle()
 
         // 5. the statement import preview of the fictional PDF
-        list.performScrollToNode(hasText("PDF importieren"))
-        compose.onNodeWithText("PDF importieren").performClick()
+        list.performScrollToNode(hasText(t("pdf_import", lang)))
+        compose.onNodeWithText(t("pdf_import", lang)).performClick()
         pickDocument(STATEMENT_NAME)
-        compose.waitUntil(20_000) { compose.onAllNodesWithText("Einträge gefunden", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        shot("05-zeitnachweis-import")
-        compose.onNodeWithText("Abbrechen").performClick()
+        compose.waitUntil(20_000) { compose.onAllNodesWithText(t("entries_found", lang), substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shot("import")
+        compose.onNodeWithText(t("cancel", lang)).performClick()
         compose.waitForIdle()
 
         // 6. the flextime trend with the zones and the proposals
         toTop()
-        compose.onNodeWithText("Gleitzeit-Verlauf").performScrollTo().performClick()
+        compose.onNodeWithText(t("flex_title", lang)).performScrollTo().performClick()
         compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("flex_scroll")).fetchSemanticsNodes().isNotEmpty() }
-        shot("06-gleitzeit-verlauf")
-        compose.onNodeWithText("Schließen").performClick()
+        shot("trend")
+        compose.onNodeWithText(t("close", lang)).performClick()
         compose.waitForIdle()
 
         // 7. the day list with location badges and the edited import
-        alignTop(hasText("Einträge (November 2030)"))
-        shot("07-tageshistorie")
+        alignTop(hasText("${t("entries", lang)} (November 2030)"))
+        shot("days")
 
         // 8. the quarterly final report (Q3 2030 complete)
-        list.performScrollToNode(hasText("Abschlussbericht"))
-        compose.onNodeWithText("Abschlussbericht").performClick()
+        list.performScrollToNode(hasText(t("final_report", lang)))
+        compose.onNodeWithText(t("final_report", lang)).performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Q3/2030", substring = true).fetchSemanticsNodes().isNotEmpty() }
         // scroll the report so that the Q3 card starts at the top of the dialog
         val report = compose.onNode(hasScrollAction() and !SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
         val q3 = compose.onNodeWithText("Q3/2030", substring = true, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
         val dy = q3 - report.fetchSemanticsNode().boundsInRoot.top - 12 * density
         report.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, dy) }
-        shot("08-quartalsbericht")
-        compose.onNodeWithText("Schließen").performClick()
+        shot("report")
+        compose.onNodeWithText(t("close", lang)).performClick()
         compose.waitForIdle()
 
         // 1 again in dark mode
         toTop()
-        compose.onNodeWithContentDescription("Dunkelmodus").performClick()
+        compose.onNodeWithContentDescription(t("dark_mode", lang)).performClick()
         toTop()
-        shot("01-uebersicht-dunkel")
+        shot("overviewDark")
     }
 
     // ---- the system file picker (DocumentsUI), driven through the accessibility tree ----
@@ -224,6 +229,16 @@ class FeatureScreenshotsTest {
 
     companion object {
         const val OUT_DIR = "/data/local/tmp/rw-feature-shots"
+        val NAMES_DE = mapOf(
+            "overview" to "01-uebersicht", "overviewDark" to "01-uebersicht-dunkel", "monitor" to "02-gleitzeit-ueberwachung",
+            "plan" to "03-plan", "entry" to "04-neuer-eintrag", "import" to "05-zeitnachweis-import",
+            "trend" to "06-gleitzeit-verlauf", "days" to "07-tageshistorie", "report" to "08-quartalsbericht"
+        )
+        val NAMES_EN = mapOf(
+            "overview" to "01-overview", "overviewDark" to "01-overview-dark", "monitor" to "02-flextime-monitor",
+            "plan" to "03-plan", "entry" to "04-new-entry", "import" to "05-statement-import",
+            "trend" to "06-flextime-trend", "days" to "07-day-history", "report" to "08-quarter-report"
+        )
         const val STATEMENT_NAME = "Zeitnachweis_20301101_20301130.pdf"
     }
 }
