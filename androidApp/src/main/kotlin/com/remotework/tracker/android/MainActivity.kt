@@ -116,6 +116,8 @@ internal val translations = mapOf(
         "notes" to "Hinweise:",
         "entries_imported" to "Einträge importiert",
         "remote_count" to "Remote",
+        "own_confirmed" to "eigene Einträge bestätigt",
+        "month_rejected" to "Monat nicht übernommen: eigene Einträge weichen vom Nachweis ab",
         "errors" to "Fehler",
         "no_entries_found" to "Keine Einträge gefunden",
         "record_time" to "Arbeitszeit erfassen",
@@ -328,6 +330,8 @@ internal val translations = mapOf(
         "notes" to "Notes:",
         "entries_imported" to "Entries imported",
         "remote_count" to "Remote",
+        "own_confirmed" to "own entries confirmed",
+        "month_rejected" to "Month not taken over: own entries differ from the statement",
         "errors" to "Errors",
         "no_entries_found" to "No entries found",
         "record_time" to "Record Work Time",
@@ -1165,27 +1169,36 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
                 pdfParseResult = null
             },
             onImport = { entries ->
-                // bookings and flextime balance (with key date and credited hours) of the statement; an edited
-                // import that a booking overlaps is corrected, an older statement keeps the newer balance
+                // bookings and flextime balance (with key date and credited hours) of the statement; an earlier
+                // import that a booking overlaps is corrected, an own entry with the same times is confirmed,
+                // an older statement keeps the newer balance
                 val result = repository.importStatement(state, entries, parseResult.flexBalance)
-                val importedCount = result.imported
-                val remoteCount = result.remote
-                val errors = result.errors
                 state = result.state
                 // Show the month of the statement that was just loaded, even if every entry in it
                 // was already there (otherwise the screen would keep showing the old month).
                 entries.maxOfOrNull { it.datum }?.let { state = switchToMonthOf(it, state) }
                 repository.saveState(state)
-                message = "$importedCount ${t("entries_imported", lang)} ($remoteCount ${t("remote_count", lang)})" +
-                        if (errors.isNotEmpty()) {
-                            ", ${errors.size} ${t("errors", lang)}\n" + errors.take(3).joinToString("\n") +
-                                if (errors.size > 3) "\n…" else ""
-                        } else ""
+                message = statementImportMessage(result, lang)
                 showPdfResultDialog = false
                 pdfParseResult = null
             }
         )
     }
+}
+
+/** The message after importing a statement: bookings taken over (remote), own entries confirmed, the first errors; or that the month was rejected. */
+internal fun statementImportMessage(result: StatementImportResult, lang: String): String {
+    val errors = result.errors
+    if (result.rejected) {
+        return t("month_rejected", lang) + " (${errors.size} ${t("errors", lang)})\n" + errors.take(3).joinToString("\n") +
+            if (errors.size > 3) "\n…" else ""
+    }
+    return "${result.imported} ${t("entries_imported", lang)} (${result.remote} ${t("remote_count", lang)})" +
+        (if (result.confirmed > 0) ", ${result.confirmed} ${t("own_confirmed", lang)}" else "") +
+        if (errors.isNotEmpty()) {
+            ", ${errors.size} ${t("errors", lang)}\n" + errors.take(3).joinToString("\n") +
+                if (errors.size > 3) "\n…" else ""
+        } else ""
 }
 
 @Composable

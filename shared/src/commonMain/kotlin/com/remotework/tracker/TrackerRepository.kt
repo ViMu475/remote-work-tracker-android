@@ -180,29 +180,68 @@ class TrackerRepository(private val storage: LocalStorage) {
         endTime: String,
         pauseMinutes: Double,
         remoteHours: Double?
-    ): OperationResult {
+    ): OperationResult = importSession(state, datum, startTime, endTime, pauseMinutes, remoteHours, emptySet()).result
+
+    /** How a statement booking was taken over: added, an earlier import corrected, or an own entry confirmed. */
+    private enum class ImportKind { ADDED, CORRECTED, CONFIRMED }
+
+    private class SessionImport(val result: OperationResult, val kind: ImportKind, val id: String?)
+
+    /**
+     * The statement is the authority for its bookings:
+     * - an earlier import of the same session (day, start, end) is corrected in place;
+     * - an earlier import (edited by hand or not) that the session overlaps is replaced, e.g. after the time
+     *   system corrected a booking; if several overlap, the earliest is replaced;
+     * - an entry made by hand with exactly the same times is taken over (confirmed by the statement).
+     * An entry made by hand with other times is never replaced: that stays an error to check, naming the entry.
+     * Entries in [addedIds] (added by the same import) are never replaced.
+     */
+    private fun importSession(
+        state: TrackerState,
+        datum: String,
+        startTime: String,
+        endTime: String,
+        pauseMinutes: Double,
+        remoteHours: Double?,
+        addedIds: Set<String>
+    ): SessionImport {
         // the statement says remote work or at work for every booking
         val location = if (remoteHours == null) WorkLocations.REMOTE else if (remoteHours <= 0.005) WorkLocations.OFFICE else null
         val day = state.dailyRecords[datum] ?: emptyList()
-        // Loading the same statement again corrects the earlier import in place (same day, start and end).
-        // An imported entry the user edited (e.g. a missing clock-out filled in) is replaced by a newer statement
-        // whose session overlaps it: the statement is the authority again (the earliest if several overlap).
-        // Unedited imports and entries made by hand are never replaced; an overlap with them is still an error.
+        fun overlapping(e: WorkEntry) = TrackerCalculations.checkTimeOverlap(datum, startTime, endTime, listOf(e)) != null
+        var kind = ImportKind.CORRECTED
         val same = day.firstOrNull { it.source == SOURCE_PDF_IMPORT && it.startTime == startTime && it.endTime == endTime }
-            ?: day.filter {
-                it.source == SOURCE_PDF_IMPORT && it.edited &&
-                    TrackerCalculations.checkTimeOverlap(datum, startTime, endTime, listOf(it)) != null
-            }.minByOrNull { it.startTime }
-        if (same == null) return addEntry(state, datum, startTime, endTime, pauseMinutes, remoteHours, SOURCE_PDF_IMPORT, location)
-        val without = state.copy(dailyRecords = state.dailyRecords + (datum to day.filter { it.id != same.id }))
-        val corrected = addEntry(without, datum, startTime, endTime, pauseMinutes, remoteHours, SOURCE_PDF_IMPORT, location)
-        return if (corrected.state != null) corrected else addEntry(state, datum, startTime, endTime, pauseMinutes, remoteHours, SOURCE_PDF_IMPORT, location)
+            ?: day.filter { it.source == SOURCE_PDF_IMPORT && it.id !in addedIds && overlapping(it) }.minByOrNull { it.startTime }
+            ?: day.firstOrNull { it.source != SOURCE_PDF_IMPORT && it.startTime == startTime && it.endTime == endTime }
+                ?.also { kind = ImportKind.CONFIRMED }
+        val base = if (same == null) state else state.copy(dailyRecords = state.dailyRecords + (datum to day.filter { it.id != same.id }))
+        val result = addEntry(base, datum, startTime, endTime, pauseMinutes, remoteHours, SOURCE_PDF_IMPORT, location)
+        val next = result.state
+        if (next != null) {
+            val before = (base.dailyRecords[datum] ?: emptyList()).map { it.id }.toSet()
+            val id = next.dailyRecords[datum]?.firstOrNull { it.id !in before }?.id
+            return SessionImport(result, if (same == null) ImportKind.ADDED else kind, id)
+        }
+        // failed: the earlier entry stays (the caller's state is unchanged); an own entry in the way is named
+        val overlap = TrackerCalculations.checkTimeOverlap(datum, startTime, endTime, base.dailyRecords[datum] ?: emptyList())
+        if (overlap != null && result.error == overlap) {
+            val own = day.filter { it.source != SOURCE_PDF_IMPORT && overlapping(it) }
+            if (own.isNotEmpty()) {
+                val times = own.joinToString(", ") { "${it.startTime}-${it.endTime}" }
+                return SessionImport(OperationResult(error = "Eigener Eintrag $times weicht vom Nachweis $startTime-$endTime ab – bitte prüfen"),
+                    ImportKind.ADDED, null)
+            }
+        }
+        return SessionImport(OperationResult(error = result.error), ImportKind.ADDED, null)
     }
 
     /**
-     * Imports the bookings and the flextime balance of one statement. With [replaceMonth] (year, month of the
-     * statement) the earlier statement entries of that month are dropped first (a second import corrects), except
-     * imported entries the user edited: they stay unless a booking of the new statement overlaps them.
+     * Imports the bookings and the flextime balance of one statement (see [importSession] for how earlier
+     * entries are corrected, replaced or confirmed). With [replaceMonth] (year, month of the statement) the
+     * earlier statement entries of that month are dropped first (a second import corrects), except imported
+     * entries the user edited: they stay unless a booking of the new statement overlaps them. Own entries with
+     * exactly the times of a booking are taken over by it (confirmed). Without [replaceMonth] other overlapping own
+     * entries are kept and reported per booking; with [replaceMonth] they reject the whole month (nothing changes).
      */
     fun importStatement(
         state: TrackerState,
@@ -210,22 +249,60 @@ class TrackerRepository(private val storage: LocalStorage) {
         flexBalance: FlexBalance?,
         replaceMonth: MonthRef? = null
     ): StatementImportResult {
+        if (replaceMonth != null) {
+            val clashes = monthClashes(state, replaceMonth.year, replaceMonth.month, entries)
+            // the whole month is rejected: nothing changes (no entries, no flextime balance)
+            if (clashes.isNotEmpty()) return StatementImportResult(state, 0, 0, clashes, rejected = true)
+        }
         var s = if (replaceMonth != null) replaceStatementEntries(state, replaceMonth.year, replaceMonth.month, entries) else state
         var imported = 0
         var remote = 0
+        var corrected = 0
+        var confirmed = 0
+        val addedIds = HashSet<String>()
         val errors = ArrayList<String>()
         for (entry in entries) {
-            val result = importWorkEntry(s, entry.datum, entry.startTime, entry.endTime, entry.pauseMinutes, if (entry.isRemote) null else 0.0)
-            val next = result.state
+            val outcome = importSession(s, entry.datum, entry.startTime, entry.endTime, entry.pauseMinutes,
+                if (entry.isRemote) null else 0.0, addedIds)
+            val next = outcome.result.state
             if (next != null) {
                 s = next
+                outcome.id?.let { addedIds.add(it) }
                 imported++
                 if (entry.isRemote) remote++
+                when (outcome.kind) {
+                    ImportKind.CORRECTED -> corrected++
+                    ImportKind.CONFIRMED -> confirmed++
+                    ImportKind.ADDED -> {}
+                }
             } else {
-                errors.add("${entry.datum}: ${result.error ?: ""}")
+                errors.add("${entry.datum}: ${outcome.result.error ?: ""}")
             }
         }
-        return StatementImportResult(withFlexBalance(s, flexBalance), imported, remote, errors)
+        return StatementImportResult(withFlexBalance(s, flexBalance), imported, remote, errors, corrected, confirmed)
+    }
+
+    /**
+     * Own entries (not from a statement) of the month that a booking of the statement overlaps without having
+     * exactly its times: one error per day. Own entries with exactly the times of a booking are confirmed by it,
+     * not a clash; own entries on days without a booking stay untouched.
+     */
+    private fun monthClashes(state: TrackerState, year: Int, month: Int, incoming: List<ParsedWorkEntry>): List<String> {
+        val prefix = "$year-${month.toString().padStart(2, '0')}-"
+        val sessionsByDay = incoming.groupBy { it.datum }
+        val errors = ArrayList<String>()
+        for (datum in state.dailyRecords.keys.filter { it.startsWith(prefix) }.sorted()) {
+            val sessions = sessionsByDay[datum] ?: continue
+            val own = state.dailyRecords.getValue(datum).filter { e ->
+                e.source != SOURCE_PDF_IMPORT && sessions.none { it.startTime == e.startTime && it.endTime == e.endTime }
+            }
+            val clashing = own.filter { e -> sessions.any { TrackerCalculations.checkTimeOverlap(datum, it.startTime, it.endTime, listOf(e)) != null } }
+            if (clashing.isEmpty()) continue
+            val booked = sessions.filter { s -> clashing.any { TrackerCalculations.checkTimeOverlap(datum, s.startTime, s.endTime, listOf(it)) != null } }
+            errors.add("$datum: Eigener Eintrag ${clashing.joinToString(", ") { "${it.startTime}-${it.endTime}" }} weicht vom Nachweis " +
+                "${booked.joinToString(", ") { "${it.startTime}-${it.endTime}" }} ab – Monat nicht übernommen, bitte prüfen")
+        }
+        return errors
     }
 
     private fun replaceStatementEntries(state: TrackerState, year: Int, month: Int, incoming: List<ParsedWorkEntry>): TrackerState {
@@ -916,5 +993,20 @@ class TrackerRepository(private val storage: LocalStorage) {
     }
 }
 
-/** Outcome of [TrackerRepository.importStatement]: the new state, imported bookings (of them remote) and errors per booking. */
-data class StatementImportResult(val state: TrackerState, val imported: Int, val remote: Int, val errors: List<String>)
+/**
+ * Outcome of [TrackerRepository.importStatement]: the new state, the bookings taken over (of them remote, of them
+ * correcting an earlier import, of them confirming an own entry with the same times) and errors per booking.
+ * Newly added bookings are [imported] - [corrected] - [confirmed].
+ */
+data class StatementImportResult(
+    val state: TrackerState,
+    val imported: Int,
+    val remote: Int,
+    val errors: List<String>,
+    val corrected: Int = 0,
+    val confirmed: Int = 0,
+    /** The month was not taken over (own entries clash with its bookings): [state] is unchanged, [errors] name the days. */
+    val rejected: Boolean = false
+) {
+    val added: Int get() = imported - corrected - confirmed
+}

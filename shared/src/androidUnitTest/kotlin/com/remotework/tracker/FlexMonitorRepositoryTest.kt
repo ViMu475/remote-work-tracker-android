@@ -399,25 +399,40 @@ class FlexMonitorRepositoryTest {
         val edited = edit(s, entries(s, "2026-03-11").single(), end = "15:00").state!!
         val result = import(edited, listOf(session("2026-03-11", "08:30", "15:00", remote = false)))
         assertTrue(result.errors.isEmpty())
+        assertEquals(0 to 1, result.added to result.corrected)
         val day = entries(result.state, "2026-03-11").single()
         assertEquals(Triple("08:30", "15:00", SOURCE_PDF_IMPORT), Triple(day.startTime, day.endTime, day.source))
         assertFalse(day.edited)
     }
 
     @Test
-    fun aStatementDoesNotReplaceAnUneditedImportWithOtherTimes() {
-        val s = import(empty(), listOf(session("2026-03-11", "08:00", "16:00", remote = false))).state
-        val result = import(s, listOf(session("2026-03-11", "09:00", "15:00", remote = false)))
-        assertEquals(0, result.imported)
-        assertEquals(1, result.errors.size)
-        assertEquals("08:00" to "16:00", entries(result.state, "2026-03-11").single().let { it.startTime to it.endTime })
+    fun aNewerStatementReplacesAnUneditedImportWithOtherTimes() {
+        // the time system corrected the booking (other end, other place): the newer statement wins
+        val s = import(empty(), listOf(session("2026-03-11", "08:00", "15:00", remote = true))).state
+        val result = import(s, listOf(session("2026-03-11", "08:00", "16:00", remote = false)))
+        assertTrue(result.errors.isEmpty(), result.errors.toString())
+        assertEquals(Triple(1, 1, 0), Triple(result.imported, result.corrected, result.added))
+        val day = entries(result.state, "2026-03-11").single()
+        assertEquals(Triple("08:00", "16:00", WorkLocations.OFFICE), Triple(day.startTime, day.endTime, day.location))
+        assertEquals(0.0, day.remoteStundenHeute, tol)
+    }
+
+    @Test
+    fun anOwnEntryWithTheStatementTimesIsConfirmed() {
+        val s = log(day = "2026-03-11", start = "08:00", end = "16:00", pause = 30.0, location = WorkLocations.REMOTE).state!!
+        val result = import(s, listOf(session("2026-03-11", "08:00", "16:00", remote = true)))
+        assertTrue(result.errors.isEmpty(), result.errors.toString())
+        assertEquals(Triple(1, 1, 0), Triple(result.imported, result.confirmed, result.added))
+        assertEquals(SOURCE_PDF_IMPORT, entries(result.state, "2026-03-11").single().source)
     }
 
     @Test
     fun aStatementNeverReplacesAManualEntry() {
         val s = log(day = "2026-03-11", start = "08:00", end = "12:00", pause = 0.0, location = WorkLocations.OFFICE).state!!
         val result = import(s, listOf(session("2026-03-11", "09:00", "15:00", remote = false)))
+        assertEquals(0, result.imported)
         assertEquals(1, result.errors.size)
+        assertTrue("Eigener Eintrag 08:00-12:00 weicht vom Nachweis 09:00-15:00 ab" in result.errors.single(), result.errors.single())
         val day = entries(result.state, "2026-03-11").single()
         assertNull(day.source)
         assertEquals("12:00", day.endTime)
@@ -428,6 +443,7 @@ class FlexMonitorRepositoryTest {
         val sessions = listOf(session("2026-03-12", "08:00", "11:00", remote = true), session("2026-03-12", "11:30", "16:30", remote = false))
         val result = import(import(empty(), sessions).state, sessions)
         assertTrue(result.errors.isEmpty())
+        assertEquals(Triple(2, 2, 0), Triple(result.imported, result.corrected, result.added))
         assertEquals(listOf("08:00" to WorkLocations.REMOTE, "11:30" to WorkLocations.OFFICE),
             entries(result.state, "2026-03-12").map { it.startTime to it.location }.sortedBy { it.first })
     }
@@ -438,6 +454,7 @@ class FlexMonitorRepositoryTest {
         val edited = edit(s, entries(s, "2026-03-13").single(), start = "08:30").state!!
         val result = import(edited, listOf(session("2026-03-13", "08:00", "11:00"), session("2026-03-13", "11:30", "16:00", remote = false)))
         assertTrue(result.errors.isEmpty())
+        assertEquals(1 to 1, result.added to result.corrected)
         assertEquals(listOf("08:00", "11:30"), entries(result.state, "2026-03-13").map { it.startTime }.sorted())
     }
 }

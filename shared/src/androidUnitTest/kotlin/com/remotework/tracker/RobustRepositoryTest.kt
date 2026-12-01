@@ -482,12 +482,20 @@ class RobustRepositoryTest {
     }
 
     @Test
-    fun overlappingImportsAreRejectedAdjacentOnesAccepted() {
+    fun overlappingImportsAreReplacedOwnEntriesRejectedAdjacentOnesAccepted() {
+        // the statement is the authority: an overlapping earlier import is replaced by the newer booking
         val s = repo.importWorkEntry(state(), "2025-10-01", "08:00", "12:00", 0.0, null).state!!
-        assertFalse(repo.importWorkEntry(s, "2025-10-01", "11:00", "13:00", 0.0, null).isSuccess)
-        assertFalse(repo.importWorkEntry(s, "2025-10-01", "07:00", "12:30", 0.0, null).isSuccess)
+        for ((a, b) in listOf("11:00" to "13:00", "07:00" to "12:30")) {
+            val day = repo.importWorkEntry(s, "2025-10-01", a, b, 0.0, null).state!!.dailyRecords["2025-10-01"]!!
+            assertEquals(listOf(a to b), day.map { it.startTime to it.endTime })
+        }
+        // an own entry with other times is never replaced
+        val own = repo.addWorkEntry(state(), "2025-10-01", "08:00", "12:00", 0.0, null).state!!
+        assertFalse(repo.importWorkEntry(own, "2025-10-01", "11:00", "13:00", 0.0, null).isSuccess)
+        assertFalse(repo.importWorkEntry(own, "2025-10-01", "07:00", "12:30", 0.0, null).isSuccess)
         assertTrue(repo.importWorkEntry(s, "2025-10-01", "12:00", "13:00", 0.0, null).isSuccess)
         assertTrue(repo.importWorkEntry(s, "2025-10-01", "07:00", "08:00", 0.0, null).isSuccess)
+        assertEquals(2, repo.importWorkEntry(s, "2025-10-01", "12:00", "13:00", 0.0, null).state!!.dailyRecords["2025-10-01"]!!.size)
     }
 
     @Test

@@ -865,11 +865,21 @@ class TrackerRepositoryTest {
     }
 
     @Test
-    fun importWorkEntry_neverOverwritesAManualEntry() {
+    fun importWorkEntry_neverOverwritesAManualEntryWithOtherTimes() {
+        val manual = october2025().add("2025-10-06")
+        val r = repo.importWorkEntry(manual, "2025-10-06", "08:00", "17:00", 30.0, null)
+        assertNull(r.state)
+        assertEquals("Eigener Eintrag 08:00-16:30 weicht vom Nachweis 08:00-17:00 ab – bitte prüfen", r.error)
+    }
+
+    @Test
+    fun importWorkEntry_takesOverAManualEntryWithTheSameTimes() {
         val manual = october2025().add("2025-10-06")
         val r = repo.importWorkEntry(manual, "2025-10-06", "08:00", "16:30", 30.0, null)
-        assertNull(r.state)
-        assertNotNull(r.error)
+        val day = assertNotNull(r.state, r.error).dailyRecords.getValue("2025-10-06")
+        assertEquals(1, day.size)
+        assertEquals(SOURCE_PDF_IMPORT, day[0].source)
+        assertEquals(8.0, r.state!!.currentMonthData.istArbeitszeitLaufend, tol)
     }
 
     // --- Flextime balance -----------------------------------------------------------------------
