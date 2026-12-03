@@ -74,6 +74,8 @@ tools/       check_privacy.py (GDPR guard)
 
 ## Privacy (GDPR)
 
+**Privacy policy of the app** (also linked from the store listing): [PRIVACY.md](PRIVACY.md) – all data stays on the device; the app has no internet permission.
+
 The app handles working times of a real person. This repository must never contain time statements (PDF), screenshots with real data, backups or personal addresses. `python tools/check_privacy.py` checks every file Git would publish; run it before every push. Images are only allowed in `docs/test-screenshots/` (reviewed, fictional values only), in the app icon folders and as README screenshots in `screenshots/` (fictional demo data, `NN-name.png`, at most 1 MB).
 
 ## License
