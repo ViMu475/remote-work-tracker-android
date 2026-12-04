@@ -37,15 +37,36 @@ class TrackerRepository(private val storage: LocalStorage) {
     internal fun refreshCurrentTarget(state: TrackerState): TrackerState {
         val m = state.currentMonthData
         if (m.monat !in MonthNames.german) return state
-        val soll = TrackerCalculations.calculateSollStundenMonth(m.jahr, MonthNames.getMonthNumber(m.monat), state.sollStundenProTag)
-        val maxRemote = soll * (state.individuelleQuoteProzent / 100.0)
-        val quote = if (soll > 0) m.istRemoteStundenLaufend / soll * 100 else 0.0
+        val sollSeconds = TrackerCalculations.sollSecondsMonth(m.jahr, MonthNames.getMonthNumber(m.monat), state.sollStundenProTag)
+        val soll = TimeExact.hours(sollSeconds)
+        val maxRemote = maxRemoteHours(sollSeconds, state.individuelleQuoteProzent)
+        val quote = TimeExact.percent(TimeExact.seconds(m.istRemoteStundenLaufend), sollSeconds)
         if (m.sollStundenGesamt == soll && m.maxRemoteStunden == maxRemote &&
             m.individuelleQuote == state.individuelleQuoteProzent && m.tatsaechlicheRemoteQuote == quote) return state
         return state.copy(currentMonthData = m.copy(
             sollStundenGesamt = soll, maxRemoteStunden = maxRemote,
             individuelleQuote = state.individuelleQuoteProzent, tatsaechlicheRemoteQuote = quote
         ))
+    }
+
+    /** The remote limit of a month: [quotePercent] of its target time, to the second. */
+    private fun maxRemoteHours(sollSeconds: Long, quotePercent: Double): Double =
+        TimeExact.hours(TimeExact.scale(sollSeconds, quotePercent / 100.0))
+
+    /** Remote and total seconds of the entries of [year]/[month], added up in whole seconds. */
+    private fun monthSeconds(records: Map<String, List<WorkEntry>>, year: Int, month: Int): Pair<Long, Long> {
+        var remote = 0L
+        var total = 0L
+        for ((datum, entries) in records) {
+            val parts = datum.split("-")
+            if (parts.size != 3) continue
+            if (parts[0].toIntOrNull() != year || parts[1].toIntOrNull() != month) continue
+            for (entry in entries) {
+                remote += TimeExact.entryRemoteSeconds(entry)
+                total += TimeExact.entryNetSeconds(entry)
+            }
+        }
+        return remote to total
     }
 
     fun saveState(state: TrackerState) {
@@ -72,8 +93,9 @@ class TrackerRepository(private val storage: LocalStorage) {
         val sollStunden = 8.0
         val quote = 40.0
 
-        val sollGesamt = TrackerCalculations.calculateSollStundenMonth(currentYear, currentDate.monthNumber, sollStunden)
-        val maxRemote = sollGesamt * (quote / 100.0)
+        val sollSeconds = TrackerCalculations.sollSecondsMonth(currentYear, currentDate.monthNumber, sollStunden)
+        val sollGesamt = TimeExact.hours(sollSeconds)
+        val maxRemote = maxRemoteHours(sollSeconds, quote)
 
         return TrackerState(
             aktuellerMonat = currentMonth,
@@ -119,8 +141,11 @@ class TrackerRepository(private val storage: LocalStorage) {
             WorkLocations.REMOTE -> return (net to WorkLocations.REMOTE) to null
             WorkLocations.OFFICE -> return (0.0 to WorkLocations.OFFICE) to null
         }
-        val remote = remoteHours ?: net
-        if (remote > net) return null to "Remote-Stunden ($remote h) > Netto ($net h)"
+        // compared and stored in whole seconds
+        val remote = TimeExact.exact(remoteHours ?: net)
+        if (TimeExact.seconds(remote) > TimeExact.seconds(net)) {
+            return null to "Remote-Stunden (${TimeExact.round2(remote)} h) > Netto (${TimeExact.round2(net)} h)"
+        }
         return (remote to WorkLocations.fromHours(remote, net)) to null
     }
 
@@ -152,7 +177,8 @@ class TrackerRepository(private val storage: LocalStorage) {
         val clean = balance.copy(
             previous = ok(balance.previous), current = ok(balance.current), total = ok(balance.total),
             keyDate = FlexMonitor.iso(balance.keyDate)?.toString(), credited = credited,
-            carried = ok(balance.carried)?.let { kotlin.math.round(it * 100.0) / 100.0 },
+            // carried hours are a sum of exact days: kept to the second (statement figures have two decimals)
+            carried = ok(balance.carried)?.let { TimeExact.exact(it) },
             carriedUntil = FlexMonitor.iso(balance.carriedUntil)?.toString()
         )
         if (clean.previous == null && clean.current == null && clean.total == null) return null
@@ -470,41 +496,16 @@ class TrackerRepository(private val storage: LocalStorage) {
 
     fun recalculateMonthlyTotals(state: TrackerState): TrackerState {
         val monthNum = MonthNames.getMonthNumber(state.aktuellerMonat)
+        val (remoteSeconds, workSeconds) = monthSeconds(state.dailyRecords, state.aktuellesJahr, monthNum)
 
-        var totalRemote = 0.0
-        var totalWork = 0.0
-
-        for ((datum, entries) in state.dailyRecords) {
-            try {
-                val parts = datum.split("-")
-                if (parts.size == 3) {
-                    val entryYear = parts[0].toIntOrNull() ?: continue
-                    val entryMonth = parts[1].toIntOrNull() ?: continue
-
-                    if (entryYear == state.aktuellesJahr && entryMonth == monthNum) {
-                        for (entry in entries) {
-                            totalRemote += entry.remoteStundenHeute
-                            totalWork += entry.totalStundenHeute
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                continue
-            }
-        }
-
-        val sollGesamt = TrackerCalculations.calculateSollStundenMonth(
-            state.aktuellesJahr, monthNum, state.sollStundenProTag
-        )
-        val maxRemote = sollGesamt * (state.individuelleQuoteProzent / 100.0)
-        val tatsaechlicheQuote = if (sollGesamt > 0) (totalRemote / sollGesamt * 100) else 0.0
+        val sollSeconds = TrackerCalculations.sollSecondsMonth(state.aktuellesJahr, monthNum, state.sollStundenProTag)
 
         val updatedMonthData = state.currentMonthData.copy(
-            sollStundenGesamt = sollGesamt,
-            maxRemoteStunden = maxRemote,
-            istRemoteStundenLaufend = totalRemote,
-            istArbeitszeitLaufend = totalWork,
-            tatsaechlicheRemoteQuote = tatsaechlicheQuote,
+            sollStundenGesamt = TimeExact.hours(sollSeconds),
+            maxRemoteStunden = maxRemoteHours(sollSeconds, state.individuelleQuoteProzent),
+            istRemoteStundenLaufend = TimeExact.hours(remoteSeconds),
+            istArbeitszeitLaufend = TimeExact.hours(workSeconds),
+            tatsaechlicheRemoteQuote = TimeExact.percent(remoteSeconds, sollSeconds),
             individuelleQuote = state.individuelleQuoteProzent
         )
 
@@ -572,8 +573,9 @@ class TrackerRepository(private val storage: LocalStorage) {
         }
 
         val nextMonthNum = MonthNames.getMonthNumber(nextMonth)
-        val sollGesamt = TrackerCalculations.calculateSollStundenMonth(nextYear, nextMonthNum, intermediateState.sollStundenProTag)
-        val maxRemote = sollGesamt * (intermediateState.individuelleQuoteProzent / 100.0)
+        val sollSeconds = TrackerCalculations.sollSecondsMonth(nextYear, nextMonthNum, intermediateState.sollStundenProTag)
+        val sollGesamt = TimeExact.hours(sollSeconds)
+        val maxRemote = maxRemoteHours(sollSeconds, intermediateState.individuelleQuoteProzent)
 
         val newMonthData = MonthData(
             monat = nextMonth,
@@ -601,8 +603,9 @@ class TrackerRepository(private val storage: LocalStorage) {
         val currentMonth = MonthNames.getMonthName(currentDate.monthNumber)
         val currentYear = currentDate.year
 
-        val sollGesamt = TrackerCalculations.calculateSollStundenMonth(currentYear, currentDate.monthNumber, 8.0)
-        val maxRemote = sollGesamt * 0.4
+        val sollSeconds = TrackerCalculations.sollSecondsMonth(currentYear, currentDate.monthNumber, 8.0)
+        val sollGesamt = TimeExact.hours(sollSeconds)
+        val maxRemote = maxRemoteHours(sollSeconds, 40.0)
 
         return TrackerState(
             aktuellerMonat = currentMonth,
@@ -651,42 +654,20 @@ class TrackerRepository(private val storage: LocalStorage) {
      * Calculate MonthData for a specific month from entries
      */
     fun calculateMonthData(state: TrackerState, year: Int, monthNum: Int): MonthData {
-        var totalRemote = 0.0
-        var totalWork = 0.0
-
-        for ((datum, entries) in state.dailyRecords) {
-            try {
-                val parts = datum.split("-")
-                if (parts.size == 3) {
-                    val entryYear = parts[0].toIntOrNull() ?: continue
-                    val entryMonth = parts[1].toIntOrNull() ?: continue
-
-                    if (entryYear == year && entryMonth == monthNum) {
-                        for (entry in entries) {
-                            totalRemote += entry.remoteStundenHeute
-                            totalWork += entry.totalStundenHeute
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                continue
-            }
-        }
+        val (remoteSeconds, workSeconds) = monthSeconds(state.dailyRecords, year, monthNum)
 
         val monthName = MonthNames.getMonthName(monthNum)
-        val sollGesamt = TrackerCalculations.calculateSollStundenMonth(year, monthNum, state.sollStundenProTag)
-        val maxRemote = sollGesamt * (state.individuelleQuoteProzent / 100.0)
-        val tatsaechlicheQuote = if (sollGesamt > 0) (totalRemote / sollGesamt * 100) else 0.0
+        val sollSeconds = TrackerCalculations.sollSecondsMonth(year, monthNum, state.sollStundenProTag)
 
         return MonthData(
             monat = monthName,
             jahr = year,
             individuelleQuote = state.individuelleQuoteProzent,
-            sollStundenGesamt = sollGesamt,
-            maxRemoteStunden = maxRemote,
-            istRemoteStundenLaufend = totalRemote,
-            istArbeitszeitLaufend = totalWork,
-            tatsaechlicheRemoteQuote = tatsaechlicheQuote,
+            sollStundenGesamt = TimeExact.hours(sollSeconds),
+            maxRemoteStunden = maxRemoteHours(sollSeconds, state.individuelleQuoteProzent),
+            istRemoteStundenLaufend = TimeExact.hours(remoteSeconds),
+            istArbeitszeitLaufend = TimeExact.hours(workSeconds),
+            tatsaechlicheRemoteQuote = TimeExact.percent(remoteSeconds, sollSeconds),
             quartal = TrackerCalculations.getQuartalForMonth(monthName, year)
         )
     }
@@ -765,34 +746,19 @@ class TrackerRepository(private val storage: LocalStorage) {
         }
 
         val newMonthNum = MonthNames.getMonthNumber(newMonth)
-        val sollGesamt = TrackerCalculations.calculateSollStundenMonth(newYear, newMonthNum, state.sollStundenProTag)
-        val maxRemote = sollGesamt * (state.individuelleQuoteProzent / 100.0)
+        val sollSeconds = TrackerCalculations.sollSecondsMonth(newYear, newMonthNum, state.sollStundenProTag)
 
         // Recalculate for new current month
-        var totalRemote = 0.0
-        var totalWork = 0.0
-        for ((datum, entries) in updatedRecords) {
-            val parts = datum.split("-")
-            if (parts.size == 3) {
-                val entryYear = parts[0].toIntOrNull() ?: continue
-                val entryMonth = parts[1].toIntOrNull() ?: continue
-                if (entryYear == newYear && entryMonth == newMonthNum) {
-                    for (entry in entries) {
-                        totalRemote += entry.remoteStundenHeute
-                        totalWork += entry.totalStundenHeute
-                    }
-                }
-            }
-        }
+        val (remoteSeconds, workSeconds) = monthSeconds(updatedRecords, newYear, newMonthNum)
 
         val newMonthData = MonthData(
             monat = newMonth,
             jahr = newYear,
             individuelleQuote = state.individuelleQuoteProzent,
-            sollStundenGesamt = sollGesamt,
-            maxRemoteStunden = maxRemote,
-            istRemoteStundenLaufend = totalRemote,
-            istArbeitszeitLaufend = totalWork
+            sollStundenGesamt = TimeExact.hours(sollSeconds),
+            maxRemoteStunden = maxRemoteHours(sollSeconds, state.individuelleQuoteProzent),
+            istRemoteStundenLaufend = TimeExact.hours(remoteSeconds),
+            istArbeitszeitLaufend = TimeExact.hours(workSeconds)
         )
 
         var resultState = state.copy(
@@ -850,7 +816,10 @@ class TrackerRepository(private val storage: LocalStorage) {
         val sb = StringBuilder()
         sb.appendLine("Datum,Start,Ende,Pause (min),Remote (h),Gesamt (h)")
         for (entry in entries.sortedBy { it.datum }) {
-            sb.appendLine("${entry.datum},${entry.startTime},${entry.endTime},${entry.pauseMinutes},${entry.remoteStundenHeute},${entry.totalStundenHeute}")
+            // hours rounded to 2 decimals for the reader, decided on the exact seconds (TimeExact)
+            val remote = TimeExact.round2(TimeExact.entryRemoteSeconds(entry))
+            val total = TimeExact.round2(TimeExact.entryNetSeconds(entry))
+            sb.appendLine("${entry.datum},${entry.startTime},${entry.endTime},${entry.pauseMinutes},$remote,$total")
         }
         return sb.toString()
     }
@@ -1027,13 +996,15 @@ class TrackerRepository(private val storage: LocalStorage) {
 
         if (quarterHistory.size < 3) return Pair(state, null)
 
-        val totalRemote = quarterHistory.sumOf { it.istRemoteStundenLaufend }
-        val totalMaxAllowed = quarterHistory.sumOf { it.maxRemoteStunden }
+        // summed in whole seconds (a quarter exactly at its limit is not over it, Double sums could say so) and decided
+        // at statement resolution like the final report: over only when the sum, shown with two decimals, is above
+        val totalRemote = TimeExact.sumSeconds(quarterHistory.map { it.istRemoteStundenLaufend })
+        val totalMaxAllowed = TimeExact.sumSeconds(quarterHistory.map { it.maxRemoteStunden })
 
         var newQuote = state.individuelleQuoteProzent
         val adjustMessage: String
 
-        if (totalRemote > totalMaxAllowed) {
+        if (TimeExact.centiAbove(totalRemote, totalMaxAllowed)) {
             newQuote = (newQuote - 10.0).coerceAtLeast(40.0)
             adjustMessage = "Quartal abgeschlossen. Remote über Quote! Neue Quote: ${newQuote.toInt()}%"
         } else {

@@ -609,6 +609,15 @@ class TrackerRepositoryTest {
     }
 
     @Test
+    fun csv_minuteFractionIsWrittenWithTwoDecimals() {
+        // 08:00-16:20 with 30 min break = 7 h 50 min: the CSV shows 7.83, not 7.833333333333333
+        val s = october2025().add("2025-10-08", end = "16:20").add("2025-10-09", end = "16:20", remote = 0.0)
+        val lines = repo.generateCsv(s, 2025, 10).trim().lines()
+        assertEquals("2025-10-08,08:00,16:20,30.0,7.83,7.83", lines[1])
+        assertEquals("2025-10-09,08:00,16:20,30.0,0.0,7.83", lines[2])
+    }
+
+    @Test
     fun csv_emptyMonthHasOnlyTheHeader() {
         assertEquals(1, repo.generateCsv(october2025(), 2025, 10).trim().lines().size)
     }

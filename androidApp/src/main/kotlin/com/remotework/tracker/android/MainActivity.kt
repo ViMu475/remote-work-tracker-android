@@ -1660,7 +1660,7 @@ fun RemoteProgressCard(data: MonthData, lang: String) {
         (data.istRemoteStundenLaufend / data.maxRemoteStunden).coerceIn(0.0, 1.0).toFloat()
     } else 0f
 
-    val rawRemaining = data.maxRemoteStunden - data.istRemoteStundenLaufend
+    val rawRemaining = remainingRemoteHours(data)
     val remaining = rawRemaining.coerceAtLeast(0.0)
     val status = MaterialTheme.status
     val scheme = MaterialTheme.colorScheme

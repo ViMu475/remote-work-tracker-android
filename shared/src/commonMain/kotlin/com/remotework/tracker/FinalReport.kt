@@ -1,11 +1,10 @@
 package com.remotework.tracker
 
-import kotlin.math.round
-
 /**
  * History helpers and the quarterly final report. Same rules as flask-tracker
  * (`services/final_report.py`) and the JavaScript apps:
- *  - a month is "over quota" when its remote hours exceed its remote limit (compared on 2 decimals);
+ *  - a month is "over quota" when its remote hours exceed its remote limit at statement resolution (two decimals,
+ *    "like SAP": 0.01 h = 36 s, see [TimeExact.centiAbove]); sums are exact to the second, only the decision is rounded;
  *  - the history is sorted by year and month;
  *  - the report groups months by quarter and rates each quarter by the share of the quarter's
  *    remote limit that was used: <= 90 % good, <= 100 % tight, above 100 % exceeded.
@@ -46,22 +45,28 @@ object FinalReport {
         val flex: FlexReport = FlexReport(emptyList(), Flextime.summarize(emptyList()))
     )
 
-    private fun round2(v: Double) = round(v * 100.0) / 100.0
+    private fun sec(hours: Double) = TimeExact.seconds(hours)
 
-    fun isOverQuota(m: MonthData): Boolean = round2(m.istRemoteStundenLaufend) > round2(m.maxRemoteStunden)
+    /** Over the quota when the remote time, shown with two decimals, is above the limit shown the same way. */
+    fun isOverQuota(m: MonthData): Boolean = TimeExact.centiAbove(sec(m.istRemoteStundenLaufend), sec(m.maxRemoteStunden))
 
     fun sortHistory(history: List<MonthData>, newestFirst: Boolean = false): List<MonthData> {
         val sorted = history.sortedWith(compareBy({ it.jahr }, { MonthNames.getMonthNumber(it.monat) }))
         return if (newestFirst) sorted.reversed() else sorted
     }
 
+    /** Rating of [remote] against [limit], decided on two decimals (exceeded from 0.01 h above the limit). */
     fun rate(remote: Double, limit: Double): Rating = when {
-        round2(remote) > round2(limit) -> Rating.EXCEEDED
-        limit > 0 && remote > TIGHT_FROM * limit -> Rating.TIGHT
+        TimeExact.centiAbove(sec(remote), sec(limit)) -> Rating.EXCEEDED
+        // tight: shown remote above 90 % (TIGHT_FROM) of the SHOWN limit, in whole centi-hours (same as desktop final_report.rate)
+        limit > 0 && TimeExact.centiHours(sec(remote)) * 10 > TimeExact.centiHours(sec(limit)) * 9 -> Rating.TIGHT
         else -> Rating.GOOD
     }
 
-    private fun quote(remote: Double, soll: Double) = if (soll > 0) remote / soll * 100.0 else 0.0
+    private fun quote(remote: Double, soll: Double) = TimeExact.percent(sec(remote), sec(soll))
+
+    /** Sum of hour values, added up in whole seconds. */
+    private fun sum(values: List<Double>) = TimeExact.sumHours(values)
 
     private fun row(m: MonthData, flex: FlexEntry? = null) = MonthRow(
         m.monat, m.jahr, m.individuelleQuote, m.istRemoteStundenLaufend, m.maxRemoteStunden,
@@ -91,23 +96,23 @@ object FinalReport {
             val rows = groups.getValue(label).map { row(it, flexByMonth[it.jahr to MonthNames.getMonthNumber(it.monat)]) }
             val flexEnd = rows.lastOrNull { it.flexTotal != null }?.flexTotal
             val flexChanges = rows.mapNotNull { it.flexChange }
-            val remote = rows.sumOf { it.remote }
-            val limit = rows.sumOf { it.maxRemote }
-            val soll = rows.sumOf { it.soll }
+            val remote = sum(rows.map { it.remote })
+            val limit = sum(rows.map { it.maxRemote })
+            val soll = sum(rows.map { it.soll })
             QuarterReport(
                 quartal = label, months = rows, monthCount = rows.size,
                 complete = rows.size >= MIN_MONTHS_FOR_COMPLETE_QUARTER,
-                remote = remote, maxRemote = limit, soll = soll, gesamt = rows.sumOf { it.gesamt },
+                remote = remote, maxRemote = limit, soll = soll, gesamt = sum(rows.map { it.gesamt }),
                 actualQuote = quote(remote, soll), monthsOver = rows.count { it.over },
-                usage = if (limit > 0) remote / limit else 0.0, rating = rate(remote, limit),
-                flexEnd = flexEnd, flexChange = if (flexChanges.isEmpty()) null else round2(flexChanges.sum()),
+                usage = if (sec(limit) > 0) sec(remote).toDouble() / sec(limit) else 0.0, rating = rate(remote, limit),
+                flexEnd = flexEnd, flexChange = if (flexChanges.isEmpty()) null else TimeExact.round2(TimeExact.sumSeconds(flexChanges)),
                 flexStatus = Flextime.status(flexEnd)
             )
         }
 
-        val remote = quarters.sumOf { it.remote }
-        val limit = quarters.sumOf { it.maxRemote }
-        val soll = quarters.sumOf { it.soll }
+        val remote = sum(quarters.map { it.remote })
+        val limit = sum(quarters.map { it.maxRemote })
+        val soll = sum(quarters.map { it.soll })
         val overall = Overall(
             months = quarters.sumOf { it.monthCount }, monthsOver = quarters.sumOf { it.monthsOver },
             quarters = quarters.size, quartersExceeded = quarters.count { it.rating == Rating.EXCEEDED },

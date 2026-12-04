@@ -62,6 +62,17 @@ class FlexMonitorTextTest {
     }
 
     @Test
+    fun theWarningIsDecidedOnTwoDecimals() {
+        fun exact(plusSeconds: Long) = EntryPreview(39.0, 40.0, 1.0, 40.0, 8.0, true, FlexChangeKind.AFTER, 8.0,
+            beforeSeconds = 39 * 3600L, afterSeconds = 40 * 3600L + plusSeconds)
+        assertFalse(isOverLimit(exact(12)))
+        assertFalse(isOverLimit(exact(17)))
+        assertTrue(isOverLimit(exact(18)))
+        assertTrue(isOverLimit(exact(36)))
+        assertFalse(flexPreviewText(exact(12), "de").contains("über der Grenze"))
+    }
+
+    @Test
     fun afterSavingTheChangeAndTheNewBalanceAreNamed() {
         val after = monitor(state(32.0))
         assertEquals(" | Gleitzeit +2,00h → +32,00h (10,00 h eingetragen, Soll 8,00 h)", flexSavedNote(30.0, after, preview(32.0, 2.0, net = 10.0), "de"))

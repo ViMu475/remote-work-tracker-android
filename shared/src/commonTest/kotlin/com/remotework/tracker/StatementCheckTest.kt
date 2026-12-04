@@ -349,6 +349,17 @@ class StatementCheckTest {
     }
 
     @Test
+    fun noHoursMismatchOnADayWithoutBookings() {
+        // a leave day with 8.00 h in the Hrs column but no complete booking: nothing to compare (same as the desktop app)
+        val leave = DayInfo("2030-10-08", plannedHours = 8.0, creditedHours = 8.0, recordedHours = 8.0, absences = listOf("Leave"))
+        assertEquals(emptyList(), StatementCheck.check(listOf(leave), emptyList(), emptyList()))
+        // a booked day with differing hours still is a mismatch
+        val booked = ParsedWorkEntry("2030-10-09", "08:00", "12:00", 0.0, null)
+        val worked = DayInfo("2030-10-09", plannedHours = 0.0, recordedHours = 8.0)
+        assertEquals(listOf(StatementCheck.HOURS_MISMATCH), StatementCheck.check(listOf(worked), listOf(booked), emptyList()).map { it.code })
+    }
+
+    @Test
     fun noHoursMismatchOnADayWithAnIncompleteBooking() {
         val c = codes(text(booking("08", "TU", "08:00", "17:00", "1,00"), more("17:30", "   :", "0,00")))
         assertEquals(listOf("08 INCOMPLETE_BOOKING"), c)

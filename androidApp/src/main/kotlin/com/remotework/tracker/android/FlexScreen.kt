@@ -294,7 +294,7 @@ fun FlexChart(series: List<FlexEntry>, lang: String, modifier: Modifier = Modifi
             val totals = points.filter { it.gesamt != null }
             for ((a, b) in totals.zipWithNext()) {
                 val gap = idx(b) - idx(a) > 1
-                val overLimit = max(a.gesamt!!, b.gesamt!!) > limit                   // a segment that reaches above the limit is red
+                val overLimit = com.remotework.tracker.TimeExact.centiAbove(max(a.gesamt!!, b.gesamt!!), limit)                  // a segment that reaches above the limit is red
                 drawLine(
                     if (overLimit) scheme.error else scheme.primary, Offset(x(a), y(a.gesamt!!)), Offset(x(b), y(b.gesamt!!)), dp(2.5f),
                     pathEffect = if (gap) PathEffect.dashPathEffect(floatArrayOf(dp(6f), dp(5f))) else null
@@ -308,11 +308,11 @@ fun FlexChart(series: List<FlexEntry>, lang: String, modifier: Modifier = Modifi
                     else -> scheme.surface
                 }
                 drawCircle(ring, dp(6.5f), Offset(x(e), y(total)))
-                drawCircle(if (total > limit) scheme.error else scheme.primary, dp(4f), Offset(x(e), y(total)))
+                drawCircle(if (com.remotework.tracker.TimeExact.centiAbove(total, limit)) scheme.error else scheme.primary, dp(4f), Offset(x(e), y(total)))
                 val extreme = total == totals.maxOf { it.gesamt!! } || total == totals.minOf { it.gesamt!! }
                 if (totals.size <= 9 || i == totals.lastIndex || extreme) {                       // many months: only latest, lowest, highest
                     val label = (if (total > 0.004) "+" else "") + fmtL(total, 2, lang)
-                    val labelStyle = if (total > limit) strong.copy(color = scheme.error) else strong
+                    val labelStyle = if (com.remotework.tracker.TimeExact.centiAbove(total, limit)) strong.copy(color = scheme.error) else strong
                     val m = measurer.measure(label, labelStyle)
                     val tx = (x(e) - m.size.width / 2f).coerceIn(0f, size.width - m.size.width)
                     val ty = if (total >= 0) y(total) - dp(12f) - m.size.height else y(total) + dp(10f)
@@ -466,7 +466,7 @@ private fun DayLine(row: DayRow, lang: String, start: Double?) {
     val missing = DayFlag.NO_ENTRY in row.flags
     // the balance of the day: start of the month (statement) plus the running "net minus target"; red above the limit
     val balance = if (start != null) start + row.balance else row.balance
-    val over = start != null && balance > Flextime.LIMIT
+    val over = start != null && com.remotework.tracker.TimeExact.centiAbove(balance, Flextime.LIMIT)   // decided as shown (two decimals)
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp).semantics(mergeDescendants = true) {}) {
         TableLine(
             listOf(

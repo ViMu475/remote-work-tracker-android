@@ -74,29 +74,22 @@ object TrackerCalculations {
     }
 
     fun calculateNetHours(startTime: String, endTime: String, pauseMinutes: Double): TimeResult {
-        val startMin = timeToMinutes(startTime)
-        var endMin = timeToMinutes(endTime)
+        // exact in whole seconds: the hours are derived from the seconds once and never rounded here
+        val grossSeconds = TimeExact.spanSeconds(startTime, endTime)
+        val pauseSeconds = TimeExact.minuteSeconds(pauseMinutes)
+        val netSeconds = grossSeconds - pauseSeconds
 
-        if (endMin < startMin) {
-            endMin += 24 * 60
+        val statutoryPauseSeconds = when {
+            grossSeconds >= 9 * TimeExact.SECONDS_PER_HOUR -> 45 * TimeExact.SECONDS_PER_MINUTE
+            grossSeconds >= 6 * TimeExact.SECONDS_PER_HOUR -> 30 * TimeExact.SECONDS_PER_MINUTE
+            else -> 0L
         }
 
-        val grossMin = endMin - startMin
-        val grossHours = grossMin / 60.0
-        val pauseHours = pauseMinutes / 60.0
-        val netHours = grossHours - pauseHours
-
-        val statutoryPause = when {
-            grossHours >= 9 -> 0.75
-            grossHours >= 6 -> 0.5
-            else -> 0.0
-        }
-
-        val pauseWarning = if (statutoryPause > pauseHours) {
-            "WARNUNG: Pause (${roundTo2(pauseHours)}h) < gesetzl. Minimum (${roundTo2(statutoryPause)}h)!"
+        val pauseWarning = if (statutoryPauseSeconds > pauseSeconds) {
+            "WARNUNG: Pause (${roundTo2(TimeExact.hours(pauseSeconds))}h) < gesetzl. Minimum (${roundTo2(TimeExact.hours(statutoryPauseSeconds))}h)!"
         } else null
 
-        return TimeResult(grossHours, netHours, pauseWarning)
+        return TimeResult(TimeExact.hours(grossSeconds), TimeExact.hours(netSeconds), pauseWarning)
     }
 
     fun isValidWorkingDay(dateString: String): ValidationResult {
@@ -163,28 +156,39 @@ object TrackerCalculations {
         else -> 1.0
     }
 
-    fun calculateSollStundenMonth(year: Int, month: Int, sollStundenProTag: Double): Double {
+    fun calculateSollStundenMonth(year: Int, month: Int, sollStundenProTag: Double): Double =
+        TimeExact.hours(sollSecondsMonth(year, month, sollStundenProTag))
+
+    /** Target seconds of a working day with [perDaySeconds] (special days of December shortened). */
+    fun targetSecondsOfDay(month: Int, day: Int, perDaySeconds: Long): Long = when (specialDayFactor(month, day)) {
+        0.0 -> 0L
+        1.0 -> perDaySeconds
+        else -> TimeExact.scale(perDaySeconds, specialDayFactor(month, day))
+    }
+
+    /** Target time of a month in whole seconds (working days without weekends and holidays). */
+    fun sollSecondsMonth(year: Int, month: Int, sollStundenProTag: Double): Long {
         val firstDay = LocalDate(year, month, 1)
         val lastDay = LocalDate(year, month, 1).plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY)
+        val perDay = TimeExact.seconds(sollStundenProTag)
 
-        var totalHours = 0.0
+        var total = 0L
         var currentDay = firstDay
 
         while (currentDay <= lastDay) {
-            val dateString = currentDay.toString()
             val dayOfWeek = currentDay.dayOfWeek
 
             if (dayOfWeek != DayOfWeek.SATURDAY &&
                 dayOfWeek != DayOfWeek.SUNDAY &&
-                !BavarianHolidays.isHoliday(dateString)
+                !BavarianHolidays.isHoliday(currentDay.toString())
             ) {
-                totalHours += sollStundenProTag * specialDayFactor(currentDay.monthNumber, currentDay.dayOfMonth)
+                total += targetSecondsOfDay(currentDay.monthNumber, currentDay.dayOfMonth, perDay)
             }
 
             currentDay = currentDay.plus(1, DateTimeUnit.DAY)
         }
 
-        return totalHours
+        return total
     }
 
     fun getQuartalForMonth(monthName: String, year: Int): String {
@@ -202,7 +206,10 @@ data class TimeResult(
     val grossHours: Double,
     val netHours: Double,
     val pauseWarning: String?
-)
+) {
+    /** The net time in whole seconds (exact: the hours are derived from it). */
+    val netSeconds: Long get() = TimeExact.seconds(netHours)
+}
 
 data class ValidationResult(
     val isValid: Boolean,

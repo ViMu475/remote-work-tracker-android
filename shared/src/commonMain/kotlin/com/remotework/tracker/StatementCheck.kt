@@ -83,7 +83,7 @@ object StatementCheck {
 
     /** "1,50 h" (German) or "1.50 h" (English). */
     private fun hoursText(hours: Double, lang: String): String {
-        val cents = kotlin.math.round(hours * 100).toLong()
+        val cents = TimeExact.centiHours(TimeExact.seconds(hours))
         val text = "${cents / 100}.${(cents % 100).toString().padStart(2, '0')}"
         return (if (lang == "en") text else text.replace('.', ',')) + " h"
     }
@@ -146,9 +146,10 @@ object StatementCheck {
             }
             // R8 hours differ from the statement
             val recorded = day.recordedHours
-            if (recorded != null && day.incomplete.isEmpty() && day.unreadLines == 0) {
-                val booked = daySessions.sumOf { (it.second - it.first).coerceAtLeast(0) } / 60.0
-                if (kotlin.math.abs(booked - recorded) > settings.hoursTolerance + 1e-9) {
+            if (daySessions.isNotEmpty() && recorded != null && day.incomplete.isEmpty() && day.unreadLines == 0) {
+                // in whole seconds: the "Hrs" figures have two decimals, the bookings whole minutes
+                val booked = daySessions.sumOf { (it.second - it.first).coerceAtLeast(0) } * TimeExact.SECONDS_PER_MINUTE
+                if (kotlin.math.abs(booked - TimeExact.seconds(recorded)) > TimeExact.seconds(settings.hoursTolerance)) {
                     add(day.date, CheckLevel.YELLOW, HOURS_MISMATCH, "Stunden weichen vom Nachweis ab", "hours differ from the statement")
                 }
             }

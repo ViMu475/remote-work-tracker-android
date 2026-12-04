@@ -8,8 +8,6 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
-import kotlin.math.floor
-import kotlin.math.round
 
 /**
  * Flextime (Gleitzeit) per month: the data behind the trend chart, the month analysis, the proposals to
@@ -68,7 +66,10 @@ data class MonthTotals(
     val daysWorked: Int, val net: Double, val remote: Double, val soll: Double, val deltaCalc: Double,
     val avgNet: Double?, val avgStart: String?, val avgEnd: String?, val longest: LongestDay?,
     val longDays: Int, val earlyDays: Int, val lateDays: Int, val nonWorkingDays: Int,
-    val missingDays: List<String>, val missingHours: Double
+    val missingDays: List<String>, val missingHours: Double,
+    /** The exact sums in seconds (the hour values above are rounded for display). */
+    val netSeconds: Long = 0, val remoteSeconds: Long = 0, val sollSeconds: Long = 0, val deltaSeconds: Long = 0,
+    val avgNetSeconds: Long? = null
 )
 
 data class MonthAnalysis(
@@ -93,6 +94,7 @@ object Flextime {
     const val TARGET_BUFFER = 30.0          // comfortable level below the limit, the goal of the proposals
     const val LONG_DAY_HOURS = 10.0
     private const val MAX_ABS_HOURS = 10000.0
+    private const val CENTI_HOUR_SECONDS = 36L  // 0.01 h, the resolution of a statement
     private const val EARLIEST_START = 6 * 60   // work before 06:00 does not count
     private const val LATEST_END = 20 * 60      // work after 20:00 does not count
     private const val MIN_HORIZON_WORKDAYS = 5  // fewer working days left in the month: plan until the end of the next month
@@ -101,22 +103,29 @@ object Flextime {
     private const val MAX_TREND_WARNING_MONTHS = 6.0
     private const val DAILY_SURPLUS_FROM = 0.3
 
-    private fun r2(v: Double) = round(v * 100.0) / 100.0
-    private fun r1(v: Double) = round(v * 10.0) / 10.0
+    /** Hours rounded to two decimals for display (via whole seconds); never add these up. */
+    private fun r2(v: Double) = TimeExact.round2(v)
+    private fun r2(seconds: Long) = TimeExact.round2(seconds)
 
-    /** Traffic light of a balance: red above 40 h, yellow above 35 h, yellow below -40 h, red below -60 h; null without a number. */
+    /** [balance] above [threshold] at statement resolution (two decimals). */
+    private fun above(balance: Double, threshold: Double) = TimeExact.centiAbove(balance, threshold)
+
+    /**
+     * Traffic light of a balance: red above 40 h, yellow above 35 h, yellow below -40 h, red below -60 h; null without a
+     * number. Decided on two decimals like the statement ([TimeExact.centiAbove]): 40 h + 12 s shows 40.00 and is not red.
+     */
     fun status(balance: Double?): FlexStatus? {
         if (balance == null || balance.isNaN()) return null
         return when {
-            balance > LIMIT -> FlexStatus.RED_POS
-            balance > WARN_FROM -> FlexStatus.YELLOW_POS
-            balance < -NEG_RED -> FlexStatus.RED_NEG
-            balance < -NEG_YELLOW -> FlexStatus.YELLOW_NEG
+            above(balance, LIMIT) -> FlexStatus.RED_POS
+            above(balance, WARN_FROM) -> FlexStatus.YELLOW_POS
+            TimeExact.centiBelow(balance, -NEG_RED) -> FlexStatus.RED_NEG
+            TimeExact.centiBelow(balance, -NEG_YELLOW) -> FlexStatus.YELLOW_NEG
             else -> FlexStatus.OK
         }
     }
 
-    private fun hours(v: Double?): Double? = v?.takeIf { it.isFinite() && abs(it) < MAX_ABS_HOURS }?.let(::r2)
+    private fun hours(v: Double?): Double? = v?.takeIf { it.isFinite() && abs(it) < MAX_ABS_HOURS }?.let { r2(it) }
 
     /** A valid entry or null (month outside 1-12, year outside 1900-2200, no usable number). */
     fun cleanEntry(e: FlexEntry): FlexEntry? {
@@ -173,9 +182,12 @@ object Flextime {
         LocalDate(year, month, 1).plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY)
 
     /** Target hours of a calendar day: 0 on weekends and holidays, the special days of December are shortened. */
-    fun targetHours(day: LocalDate, perDay: Double): Double {
-        if (day.dayOfWeek == DayOfWeek.SATURDAY || day.dayOfWeek == DayOfWeek.SUNDAY || BavarianHolidays.isHoliday(day.toString())) return 0.0
-        return perDay * TrackerCalculations.specialDayFactor(day.monthNumber, day.dayOfMonth)
+    fun targetHours(day: LocalDate, perDay: Double): Double = TimeExact.hours(targetSeconds(day, TimeExact.seconds(perDay)))
+
+    /** Target seconds of a calendar day (see [targetHours]). */
+    fun targetSeconds(day: LocalDate, perDaySeconds: Long): Long {
+        if (day.dayOfWeek == DayOfWeek.SATURDAY || day.dayOfWeek == DayOfWeek.SUNDAY || BavarianHolidays.isHoliday(day.toString())) return 0L
+        return TrackerCalculations.targetSecondsOfDay(day.monthNumber, day.dayOfMonth, perDaySeconds)
     }
 
     /** Working days (with target hours) from [start] to [end], both included. */
@@ -224,22 +236,29 @@ object Flextime {
         }
         val days = (entriesByDay.keys + (if (through != null) workdays(first, through, perDay) else emptyList())).toSortedSet()
 
+        // Each day is taken at statement resolution: the time system credits a day with two decimals, so the exact
+        // net (and remote) seconds of a day are rounded to 0.01 h (36 s, halves away from zero) and everything else
+        // (weeks, month totals, delta, average, difference to the statement) is the exact sum of those day values.
+        // Same rule as the desktop app. Only this analysis does that; all other totals stay exact to the second.
+        val perDaySeconds = TimeExact.seconds(perDay)
         val rows = ArrayList<DayRow>()
-        var balance = 0.0
+        val rowSeconds = ArrayList<LongArray>()                          // net, remote, soll of each row
+        var balance = 0L
         for (day in days) {
             val mine = entriesByDay[day] ?: emptyList()
-            val net = mine.sumOf { num(it.totalStundenHeute) }
-            val remote = mine.sumOf { num(it.remoteStundenHeute) }
+            val exactNet = mine.sumOf { TimeExact.entryNetSeconds(it) }
+            val net = TimeExact.centiHours(exactNet) * CENTI_HOUR_SECONDS
+            val remote = TimeExact.centiHours(mine.sumOf { TimeExact.entryRemoteSeconds(it) }) * CENTI_HOUR_SECONDS
             val starts = mine.mapNotNull { minutesOf(it.startTime) }
             val ends = mine.mapNotNull { minutesOf(it.endTime) }
-            val soll = if (through != null && day <= through) targetHours(day, perDay) else 0.0
+            val soll = if (through != null && day <= through) targetSeconds(day, perDaySeconds) else 0L
             balance += net - soll
             val flags = ArrayList<DayFlag>()
             if (mine.isEmpty()) flags.add(DayFlag.NO_ENTRY)
-            if (net > LONG_DAY_HOURS) flags.add(DayFlag.LONG_DAY)
+            if (exactNet > TimeExact.seconds(LONG_DAY_HOURS)) flags.add(DayFlag.LONG_DAY)
             if (starts.isNotEmpty() && starts.min() < EARLIEST_START) flags.add(DayFlag.EARLY)
             if (ends.isNotEmpty() && ends.max() > LATEST_END) flags.add(DayFlag.LATE)
-            if (mine.isNotEmpty() && targetHours(day, perDay) == 0.0) flags.add(DayFlag.NON_WORKING_DAY)
+            if (mine.isNotEmpty() && targetSeconds(day, perDaySeconds) == 0L) flags.add(DayFlag.NON_WORKING_DAY)
             rows.add(
                 DayRow(
                     datum = day.toString(), weekday = day.dayOfWeek.isoDayNumber, entries = mine.size,
@@ -247,27 +266,31 @@ object Flextime {
                     net = r2(net), remote = r2(remote), soll = r2(soll), delta = r2(net - soll), balance = r2(balance), flags = flags
                 )
             )
+            rowSeconds.add(longArrayOf(net, remote, soll))
         }
 
-        val weeks = LinkedHashMap<Pair<Int, Int>, DoubleArray>()       // net, soll, days worked
-        for (row in rows) {
-            val week = weeks.getOrPut(isoWeek(LocalDate.parse(row.datum))) { DoubleArray(3) }
-            week[0] += row.net
-            week[1] += row.soll
-            if (row.net > 0) week[2] += 1.0
+        val weeks = LinkedHashMap<Pair<Int, Int>, LongArray>()       // net, soll, days worked
+        for ((i, row) in rows.withIndex()) {
+            val week = weeks.getOrPut(isoWeek(LocalDate.parse(row.datum))) { LongArray(3) }
+            week[0] += rowSeconds[i][0]
+            week[1] += rowSeconds[i][2]
+            if (rowSeconds[i][0] > 0) week[2] = week[2] + 1
         }
         val weekRows = weeks.entries.sortedWith(compareBy({ it.key.first }, { it.key.second })).map { (key, v) ->
             WeekRow(key.first, key.second, v[2].toInt(), r2(v[0]), r2(v[1]), r2(v[0] - v[1]))
         }
 
-        val worked = rows.filter { it.net > 0 }
-        val netTotal = rows.sumOf { it.net }
-        val sollTotal = rows.sumOf { it.soll }
+        val workedIdx = rows.indices.filter { rowSeconds[it][0] > 0 }
+        val worked = workedIdx.map { rows[it] }
+        val netTotal = rowSeconds.sumOf { it[0] }
+        val remoteTotal = rowSeconds.sumOf { it[1] }
+        val sollTotal = rowSeconds.sumOf { it[2] }
         val startMinutes = worked.mapNotNull { minutesOf(it.start) }
         val endMinutes = worked.mapNotNull { minutesOf(it.end) }
-        val longest = worked.maxByOrNull { it.net }
-        val deltaCalc = r2(netTotal - sollTotal)
-        val missing = rows.filter { DayFlag.NO_ENTRY in it.flags }
+        val longestIdx = workedIdx.maxByOrNull { rowSeconds[it][0] }
+        val deltaSeconds = netTotal - sollTotal
+        val avgNetSeconds = if (workedIdx.isNotEmpty()) TimeExact.floorDiv(netTotal + workedIdx.size / 2, workedIdx.size.toLong()) else null
+        val missing = rows.indices.filter { DayFlag.NO_ENTRY in rows[it].flags }
         val flex = series(state).firstOrNull { it.jahr == year && it.monat == month }
         val monthOver = through == last
 
@@ -275,17 +298,21 @@ object Flextime {
             year = year, month = month, complete = monthOver, hasEntries = entriesByDay.isNotEmpty(),
             days = rows, weeks = weekRows,
             totals = MonthTotals(
-                daysWorked = worked.size, net = r2(netTotal), remote = r2(rows.sumOf { it.remote }), soll = r2(sollTotal), deltaCalc = deltaCalc,
-                avgNet = if (worked.isNotEmpty()) r2(netTotal / worked.size) else null,
+                daysWorked = worked.size, net = r2(netTotal), remote = r2(remoteTotal), soll = r2(sollTotal), deltaCalc = r2(deltaSeconds),
+                avgNet = if (workedIdx.isNotEmpty()) TimeExact.ratioHours(netTotal, workedIdx.size.toLong()) else null,  // mean of the day values, rounded once
                 avgStart = if (startMinutes.isNotEmpty()) clockOf(startMinutes.average()) else null,
                 avgEnd = if (endMinutes.isNotEmpty()) clockOf(endMinutes.average()) else null,
-                longest = longest?.let { LongestDay(it.datum, it.net) },
+                longest = longestIdx?.let { LongestDay(rows[it].datum, rows[it].net) },
                 longDays = rows.count { DayFlag.LONG_DAY in it.flags }, earlyDays = rows.count { DayFlag.EARLY in it.flags },
                 lateDays = rows.count { DayFlag.LATE in it.flags }, nonWorkingDays = rows.count { DayFlag.NON_WORKING_DAY in it.flags },
-                missingDays = missing.map { it.datum }, missingHours = r2(missing.sumOf { it.soll })
+                missingDays = missing.map { rows[it].datum }, missingHours = r2(missing.sumOf { rowSeconds[it][2] }),
+                netSeconds = netTotal, remoteSeconds = remoteTotal, sollSeconds = sollTotal, deltaSeconds = deltaSeconds,
+                avgNetSeconds = avgNetSeconds
             ),
             flex = flex, flexStatus = status(flex?.gesamt),
-            difference = if (flex?.aktuell != null && monthOver && entriesByDay.isNotEmpty()) r2(flex.aktuell - deltaCalc) else null
+            // the statement's change (two decimals) against the delta of the day values (also two decimals per day)
+            difference = if (flex?.aktuell != null && monthOver && entriesByDay.isNotEmpty())
+                r2(TimeExact.statementSeconds(flex.aktuell) - deltaSeconds) else null
         )
     }
 
@@ -307,7 +334,9 @@ object Flextime {
         val now = status(balance)
         val perDay = state.sollStundenProTag.takeIf { it.isFinite() && it > 0 } ?: 8.0
         val changes = usable.takeLast(TREND_MONTHS).mapNotNull { it.aktuell }
-        val trend = if (changes.isEmpty()) null else r2(changes.sum() / changes.size)
+        val changeSeconds = changes.sumOf { TimeExact.statementSeconds(it) }
+        // the trend in hours per month, rounded once on the exact average
+        val trend = if (changes.isEmpty()) null else TimeExact.ratioHours(changeSeconds, changes.size.toLong())
 
         val endOfMonth = lastDayOf(today.year, today.monthNumber)
         var plan = workdays(today, endOfMonth, perDay)
@@ -321,9 +350,10 @@ object Flextime {
             items.add(AdviceItem(code, priority, values.toMap(), until))
         }
 
-        val overLimit = balance > LIMIT
-        if (balance > CAP_LIMIT) add(AdviceCode.CAP_CUT, Priority.HIGH, null, "over" to r2(balance - CAP_LIMIT), "limit" to CAP_LIMIT)
-        if (balance > TARGET_BUFFER) {
+        // thresholds decided on two decimals like the statement (the balance of a statement has two decimals anyway)
+        val overLimit = above(balance, LIMIT)
+        if (above(balance, CAP_LIMIT)) add(AdviceCode.CAP_CUT, Priority.HIGH, null, "over" to r2(balance - CAP_LIMIT), "limit" to CAP_LIMIT)
+        if (above(balance, TARGET_BUFFER)) {
             val need = r2(balance - TARGET_BUFFER)
             val priority = if (overLimit) Priority.HIGH else Priority.MEDIUM
             if (overLimit) {
@@ -333,32 +363,42 @@ object Flextime {
                 add(AdviceCode.NEAR_LIMIT, priority, null, "balance" to balance, "toLimit" to r2(LIMIT - balance),
                     "limit" to LIMIT, "target" to TARGET_BUFFER, "need" to need)
             }
-            val full = floor(need / perDay)
-            add(AdviceCode.FLEX_DAYS, priority, null, "days" to r1(need / perDay), "fullDays" to full,
-                "rest" to r2(need - full * perDay), "soll" to perDay)
+            val needSeconds = TimeExact.seconds(need)
+            val perDaySeconds = TimeExact.seconds(perDay)
+            val full = TimeExact.floorDiv(needSeconds, perDaySeconds)
+            add(AdviceCode.FLEX_DAYS, priority, null, "days" to TimeExact.ratioRounded(needSeconds, perDaySeconds, 1), "fullDays" to full.toDouble(),
+                "rest" to r2(needSeconds - full * perDaySeconds), "soll" to perDay)
             if (plan.isNotEmpty()) add(AdviceCode.SHORTER_DAYS, priority, plan.last().toString(),
-                "perDay" to r2(need / plan.size), "workdays" to plan.size.toDouble())
+                "perDay" to TimeExact.ratioHours(needSeconds, plan.size.toLong()), "workdays" to plan.size.toDouble())
             if (overLimit) add(AdviceCode.APPROVAL, Priority.HIGH, null, "limit" to LIMIT)
             if (trend != null && trend > MIN_TREND_PER_MONTH) add(AdviceCode.TREND_UP_OVER, Priority.MEDIUM, null, "trend" to trend)
         } else if (trend != null && trend > MIN_TREND_PER_MONTH) {
-            val months = (LIMIT - balance) / trend
-            if (months <= MAX_TREND_WARNING_MONTHS) add(AdviceCode.TREND_UP, Priority.MEDIUM, null,
-                "trend" to trend, "months" to r1(months), "limit" to LIMIT)
+            // months = (limit - balance) / exact trend = (limit - balance) * n / sum of the changes (all in seconds)
+            val monthsNum = (TimeExact.seconds(LIMIT) - TimeExact.statementSeconds(balance)) * changes.size
+            if (monthsNum <= MAX_TREND_WARNING_MONTHS.toLong() * changeSeconds) add(AdviceCode.TREND_UP, Priority.MEDIUM, null,
+                "trend" to trend, "months" to TimeExact.ratioRounded(monthsNum, changeSeconds, 1), "limit" to LIMIT)
         }
 
-        if (balance > 10 && analysis != null) {
+        if (above(balance, 10.0) && analysis != null) {
             val t = analysis.totals
             if (t.longDays > 0) add(AdviceCode.LONG_DAYS, Priority.MEDIUM, null, "n" to t.longDays.toDouble(), "limit" to LONG_DAY_HOURS)
-            val surplus = (t.avgNet ?: perDay) - perDay
-            if (surplus > DAILY_SURPLUS_FROM) add(AdviceCode.DAILY_SURPLUS, Priority.MEDIUM, null,
-                "avgOver" to r2(surplus), "perMonth" to r1(surplus * t.daysWorked), "soll" to perDay)
+            val perDaySeconds = TimeExact.seconds(perDay)
+            // the surplus per day as an exact ratio: (net total - days * target) / days; older callers without
+            // seconds: the shown average (one day)
+            val exact = t.avgNetSeconds != null && t.daysWorked > 0
+            val surplusNum = if (exact) t.netSeconds - perDaySeconds * t.daysWorked
+                else (t.avgNet?.let { TimeExact.seconds(it) } ?: perDaySeconds) - perDaySeconds
+            val surplusDen = if (exact) t.daysWorked.toLong() else 1L
+            if (surplusNum > TimeExact.seconds(DAILY_SURPLUS_FROM) * surplusDen) add(AdviceCode.DAILY_SURPLUS, Priority.MEDIUM, null,
+                "avgOver" to TimeExact.ratioHours(surplusNum, surplusDen),
+                "perMonth" to TimeExact.ratioHours(surplusNum * t.daysWorked, surplusDen, 1), "soll" to perDay)
             if (t.nonWorkingDays > 0) add(AdviceCode.WEEKEND_WORK, Priority.MEDIUM, null, "n" to t.nonWorkingDays.toDouble())
             if (t.earlyDays + t.lateDays > 0) add(AdviceCode.OUTSIDE_WINDOW, Priority.INFO, null, "n" to (t.earlyDays + t.lateDays).toDouble())
         }
 
         if (now == FlexStatus.YELLOW_NEG || now == FlexStatus.RED_NEG) {
             add(AdviceCode.CHECK_MISSING, Priority.HIGH, null, "balance" to balance)
-        } else if (balance < -10) {
+        } else if (TimeExact.centiBelow(balance, -10.0)) {
             add(AdviceCode.BUILD_UP, Priority.INFO, null, "balance" to balance, "need" to r2(-balance))
         }
         if (items.isEmpty()) add(AdviceCode.ON_TRACK, Priority.INFO, null, "balance" to balance)

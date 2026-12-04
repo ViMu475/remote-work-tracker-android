@@ -7,8 +7,6 @@ import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.round
 
 /**
  * Daily flextime monitor: the balance today and a plan for the open days of the month. Same rules as the desktop
@@ -45,7 +43,12 @@ object FlexMonitor {
     private const val AVERAGE_DAYS = 10       // the usual start: median of the last 10 worked days
     const val DEFAULT_START = "08:00"
 
-    private fun r2(v: Double) = round(v * 100.0) / 100.0
+    /** Hours rounded to two decimals for display only (all sums are kept in whole seconds). */
+    private fun r2(seconds: Long) = TimeExact.round2(seconds)
+
+    private fun sec(hours: Double) = TimeExact.seconds(hours)
+    private val maxDaySeconds = TimeExact.seconds(MAX_DAY_HOURS)
+    private val maxCreditSeconds = TimeExact.seconds(MAX_CREDIT_HOURS)
 
     internal fun iso(value: String?): LocalDate? {
         if (value == null || value.length != 10) return null
@@ -78,18 +81,22 @@ object FlexMonitor {
         return out
     }
 
-    private fun net(entries: List<WorkEntry>): Double = entries.sumOf { e -> e.totalStundenHeute.takeIf { it.isFinite() } ?: 0.0 }
+    /** Net seconds of the entries of a day, added up in whole seconds. */
+    private fun net(entries: List<WorkEntry>): Long = entries.sumOf { TimeExact.entryNetSeconds(it) }
 
     /** Hours the time system credits for a day with [net] hours worked. */
     fun credit(net: Double): Double = minOf(net, MAX_CREDIT_HOURS)
+
+    /** Seconds the time system credits for a day with [net] seconds worked. */
+    fun creditSeconds(net: Long): Long = minOf(net, maxCreditSeconds)
 
     /** True when all entries of a day came unchanged from a statement (the statement already counts them). */
     fun isPlainImport(entries: List<WorkEntry>): Boolean = entries.all { it.source == SOURCE_PDF_IMPORT && !it.edited }
 
     /** The latest statement the balance starts from, or null without a usable balance. */
     internal data class Basis(
-        val total: Double, val keyDate: LocalDate, val year: Int, val month: Int, val credited: Map<LocalDate, Double>,
-        val carried: Double, val carriedUntil: LocalDate?, val countedUntil: LocalDate
+        val total: Long, val keyDate: LocalDate, val year: Int, val month: Int, val credited: Map<LocalDate, Long>,
+        val carried: Long, val carriedUntil: LocalDate?, val countedUntil: LocalDate
     )
 
     internal fun basis(state: TrackerState): Basis? {
@@ -99,28 +106,34 @@ object FlexMonitor {
         val month = saldo.month
         val validMonth = year != null && month != null && month in 1..12 && year in 1900..2200
         val key = iso(saldo.keyDate) ?: (if (validMonth) lastDayOf(year!!, month!!) else null) ?: return null  // older statements: the whole month
-        val credited = HashMap<LocalDate, Double>()
+        val credited = HashMap<LocalDate, Long>()
         for ((day, h) in saldo.credited) {
             val d = iso(day) ?: continue
-            credited[d] = hours(h) ?: continue
+            credited[d] = TimeExact.statementSeconds(hours(h) ?: continue)        // two decimals: exact
         }
         val carriedUntil = iso(saldo.carriedUntil)
         return Basis(
-            total = total, keyDate = key, year = if (validMonth) year!! else key.year, month = if (validMonth) month!! else key.monthNumber,
-            credited = credited, carried = hours(saldo.carried) ?: 0.0, carriedUntil = carriedUntil,
+            total = TimeExact.statementSeconds(total), keyDate = key, year = if (validMonth) year!! else key.year, month = if (validMonth) month!! else key.monthNumber,
+            credited = credited, carried = sec(hours(saldo.carried) ?: 0.0), carriedUntil = carriedUntil,
             countedUntil = if (carriedUntil != null && carriedUntil > key) carriedUntil else key
         )
     }
 
-    /** What one day with entries adds to the balance: (delta, credited or null), or null when it adds nothing. */
-    private fun dayDelta(base: Basis, day: LocalDate, entries: List<WorkEntry>, perDay: Double): Pair<Double, Double?>? {
-        val credit = credit(net(entries))
-        if (day > base.countedUntil) return (credit - Flextime.targetHours(day, perDay)) to null
+    /**
+     * True when a day's exact credit differs from what the statement credited by more than the precision of a
+     * statement figure (two decimals = 18 s either way): 7 h 50 min against 7.83 h is the same day.
+     */
+    private fun differsFromStatement(credit: Long, credited: Long) = abs(credit - credited) > TimeExact.HALF_CENT_SECONDS
+
+    /** What one day with entries adds to the balance in seconds: (delta, credited or null), or null when it adds nothing. */
+    private fun dayDelta(base: Basis, day: LocalDate, entries: List<WorkEntry>, perDay: Long): Pair<Long, Long?>? {
+        val credit = creditSeconds(net(entries))
+        if (day > base.countedUntil) return (credit - Flextime.targetSeconds(day, perDay)) to null
         if (day.year == base.year && day.monthNumber == base.month && base.credited.isNotEmpty() &&
             (base.carriedUntil == null || day > base.carriedUntil) && !isPlainImport(entries)
         ) {
-            val credited = base.credited[day] ?: 0.0
-            if (abs(credit - credited) > 0.005) return (credit - credited) to credited
+            val credited = base.credited[day] ?: 0L
+            if (differsFromStatement(credit, credited)) return (credit - credited) to credited
         }
         return null
     }
@@ -139,19 +152,26 @@ object FlexMonitor {
      * Latest time to leave ("HH:MM") when starting at [start] and working at most [netHours] net, with the break the
      * time system deducts; never after 20:00. Null without a valid start.
      */
-    fun latestEnd(start: String, netHours: Double): String? {
+    fun latestEnd(start: String, netHours: Double): String? = latestEndSeconds(start, sec(maxOf(0.0, netHours)))
+
+    /**
+     * [latestEnd] for at most [netSeconds] net. The allowed net minutes are floor((netSeconds + 18) / 60): 18 s is half
+     * of 0.01 h, the resolution of a statement, so a max net shown as 9.00 h (e.g. 8.9981 h) allows 9 h and not 8 h 59 min
+     * (same rule as the desktop app). The result is the last full minute whose net time does not exceed that.
+     */
+    fun latestEndSeconds(start: String, netSeconds: Long): String? {
         val begin = minutesOf(start) ?: return null
-        val limit = round(maxOf(0.0, netHours) * 60).toInt()
+        val limitMinutes = TimeExact.floorDiv(maxOf(0L, netSeconds) + TimeExact.HALF_CENT_SECONDS, TimeExact.SECONDS_PER_MINUTE)
         var gross = 0
         for (minutes in 0..16 * 60) {                       // the net time never decreases with a longer day
-            if (minutes - TrackerCalculations.statementBreakMinutes(minutes) > limit) break
+            if (minutes - TrackerCalculations.statementBreakMinutes(minutes) > limitMinutes) break
             gross = minutes
         }
         return clockOf(minOf(begin + gross, LATEST_END))
     }
 
     private fun usualStart(byDay: Map<LocalDate, List<WorkEntry>>, perDay: Double, before: LocalDate): String {
-        val worked = byDay.entries.filter { (d, e) -> d < before && Flextime.targetHours(d, perDay) > 0 && net(e) > 0 }.sortedBy { it.key }
+        val worked = byDay.entries.filter { (d, e) -> d < before && Flextime.targetHours(d, perDay) > 0 && net(e) > 0L }.sortedBy { it.key }
         val starts = worked.takeLast(AVERAGE_DAYS).mapNotNull { (_, entries) -> entries.mapNotNull { minutesOf(it.startTime) }.minOrNull() }.sorted()
         return if (starts.isNotEmpty()) clockOf(starts[starts.size / 2]) else DEFAULT_START
     }
@@ -164,7 +184,7 @@ object FlexMonitor {
             if (e.jahr == today.year && e.monat == today.monthNumber && e.vorperiode != null) end = e.vorperiode
             else if (e.jahr == prevYear && e.monat == prevMonth && e.gesamt != null) end = end ?: e.gesamt
         }
-        if (end == null || end <= Flextime.LIMIT) return null
+        if (end == null || !TimeExact.centiAbove(end, Flextime.LIMIT)) return null
         return PreviousOver(prevYear, prevMonth, end)
     }
 
@@ -172,31 +192,34 @@ object FlexMonitor {
     fun compute(state: TrackerState, today: LocalDate = TrackerCalculations.getCurrentDate()): FlexMonitorResult? {
         val base = basis(state) ?: return null
         val perDay = perDay(state)
+        val perDaySec = sec(perDay)
+        fun target(d: LocalDate) = Flextime.targetSeconds(d, perDaySec)
         val limit = Flextime.LIMIT
+        val limitSec = sec(limit)
         val monthEnd = lastDayOf(today.year, today.monthNumber)
         val byDay = entriesByDay(state)
         val free = freeDays(state)
         val key = base.countedUntil           // days up to here are in the statement (or carried from a closed month)
 
-        // 1. the balance today
-        var since = 0.0
-        var corrections = 0.0
+        // 1. the balance today, in whole seconds
+        var since = 0L
+        var corrections = 0L
         val changes = ArrayList<FlexChange>()
         for ((day, entries) in byDay.entries.sortedBy { it.key }) {
-            val (delta, credited) = dayDelta(base, day, entries, perDay) ?: continue
+            val (delta, credited) = dayDelta(base, day, entries, perDaySec) ?: continue
             if (credited == null) {
                 since += delta
-                changes.add(FlexChange(day.toString(), r2(net(entries)), r2(delta), r2(Flextime.targetHours(day, perDay)), null, FlexChangeKind.AFTER))
+                changes.add(FlexChange(day.toString(), r2(net(entries)), r2(delta), r2(target(day)), null, FlexChangeKind.AFTER))
             } else {
                 corrections += delta
                 changes.add(FlexChange(day.toString(), r2(net(entries)), r2(delta), null, r2(credited), FlexChangeKind.CORRECTION))
             }
         }
-        var takenFlex = 0.0
+        var takenFlex = 0L
         val unrecorded = ArrayList<String>()
         var day = key.plus(1, DateTimeUnit.DAY)
         while (day < today) {
-            val soll = Flextime.targetHours(day, perDay)
+            val soll = target(day)
             if (soll > 0 && day !in byDay) {
                 if (free[day] == FLEX_DAY) takenFlex -= soll
                 else if (day !in free) unrecorded.add(day.toString())
@@ -210,47 +233,57 @@ object FlexMonitor {
         val firstOpen = if (today > afterKey) today else afterKey
         val openDays = ArrayList<LocalDate>()
         val planned = ArrayList<PlannedFreeDay>()
+        var plannedFlex = 0L
         if (firstOpen <= monthEnd) for (d in Flextime.workdays(firstOpen, monthEnd, perDay)) {
             if (d in byDay) continue
             val kind = free[d]
-            if (kind != null) planned.add(PlannedFreeDay(d.toString(), kind, r2(Flextime.targetHours(d, perDay))))
-            else openDays.add(d)
+            if (kind != null) {
+                planned.add(PlannedFreeDay(d.toString(), kind, r2(target(d))))
+                if (kind == FLEX_DAY) plannedFlex -= target(d)
+            } else openDays.add(d)
         }
-        val plannedFlex = -planned.filter { it.kind == FLEX_DAY }.sumOf { it.soll }
         val endIfTarget = current + plannedFlex                  // balance at the end of the month, open days exactly at target
         val start = usualStart(byDay, perDay, today)
 
-        // 3. the plan: what is left up to the limit, spread over the open days
-        val room = limit - endIfTarget
+        // 3. the plan: what is left up to the limit, spread over the open days. As in the desktop app the share is the
+        // exact ratio room / open days: every value is kept over the common denominator n (no second is lost, the
+        // plan ends exactly at the limit) and rounded once for display; the latest time to leave uses whole minutes.
+        val room = limitSec - endIfTarget
         val planDays = ArrayList<PlanDay>()
-        var endWithPlan = endIfTarget
+        val n = openDays.size.toLong()
+        var endWithPlanN = endIfTarget * maxOf(1L, n)          // end of the month in seconds times n
         if (openDays.isNotEmpty()) {
-            val share = room / openDays.size
             for (d in openDays) {
-                val soll = Flextime.targetHours(d, perDay)
-                val maxNet = minOf(MAX_DAY_HOURS, maxOf(0.0, soll + share))
-                endWithPlan += maxNet - soll
-                planDays.add(PlanDay(d.toString(), d.dayOfWeek.isoDayNumber, r2(soll), r2(maxNet), r2(maxNet - soll), start, latestEnd(start, maxNet)))
+                val soll = target(d)
+                val maxNetN = minOf(maxDaySeconds * n, maxOf(0L, soll * n + room))   // max net seconds times n
+                endWithPlanN += maxNetN - soll * n
+                planDays.add(PlanDay(d.toString(), d.dayOfWeek.isoDayNumber, r2(soll), TimeExact.ratioHours(maxNetN, n),
+                    TimeExact.ratioHours(maxNetN - soll * n, n), start, latestEndSeconds(start, TimeExact.floorDiv(maxNetN, n))))
             }
         }
-        val reachable = endWithPlan <= limit + 0.005
-        val flexDays = if (endIfTarget > limit + 0.005) {
-            val need = endIfTarget - limit
-            val count = ceil(need / perDay - 1e-9).toInt()
-            FlexDaysAlternative(r2(need), count, count <= openDays.size, r2(endIfTarget - count * perDay))
+        val endWithPlanDen = maxOf(1L, n)
+        // limit decisions at statement resolution (two decimals, as shown): 40 h + 12 s shows 40.00 and is not above
+        val reachable = TimeExact.centiHoursOfRatio(endWithPlanN, endWithPlanDen) <= TimeExact.centiHours(limitSec)
+        val flexDays = if (TimeExact.centiAbove(endIfTarget, limitSec)) {
+            val need = endIfTarget - limitSec
+            val count = TimeExact.ceilDiv(need, perDaySec).toInt()
+            FlexDaysAlternative(r2(need), count, count <= openDays.size, r2(endIfTarget - count * perDaySec))
         } else null
 
         // 4. hours above 60 are cut off at the end of the month; below -40 h (-60 h) the balance is yellow (red)
-        val capInfo = if (current > Flextime.CAP_LIMIT + 0.005) CapInfo(r2(current - Flextime.CAP_LIMIT)) else null
-        val negative = if (endIfTarget < -Flextime.NEG_YELLOW - 0.005 || current < -Flextime.NEG_YELLOW - 0.005) {
-            val need = maxOf(0.0, -Flextime.NEG_YELLOW - endIfTarget)
-            val roomUp = openDays.sumOf { MAX_CREDIT_HOURS - Flextime.targetHours(it, perDay) }
-            NegativeInfo(Flextime.status(current) ?: FlexStatus.OK, r2(need), if (openDays.isNotEmpty()) r2(need / openDays.size) else null, need <= roomUp + 0.005)
+        val negYellow = -sec(Flextime.NEG_YELLOW)
+        val capInfo = if (TimeExact.centiAbove(current, sec(Flextime.CAP_LIMIT))) CapInfo(r2(current - sec(Flextime.CAP_LIMIT))) else null
+        val negative = if (TimeExact.centiBelow(endIfTarget, negYellow) || TimeExact.centiBelow(current, negYellow)) {
+            val need = if (TimeExact.centiBelow(endIfTarget, negYellow)) negYellow - endIfTarget else 0L
+            val roomUp = openDays.sumOf { maxCreditSeconds - target(it) }
+            NegativeInfo(Flextime.status(TimeExact.hours(current)) ?: FlexStatus.OK, r2(need),
+                if (openDays.isNotEmpty()) TimeExact.ratioHours(need, openDays.size.toLong()) else null, need <= roomUp)
         } else null
 
+        val mustInform = TimeExact.centiAbove(current, limitSec)
         val age = key.daysUntil(today)
         val targetByDay = LinkedHashMap<String, Double>()
-        for (n in 1..monthEnd.dayOfMonth) LocalDate(today.year, today.monthNumber, n).let { targetByDay[it.toString()] = Flextime.targetHours(it, perDay) }
+        for (n in 1..monthEnd.dayOfMonth) LocalDate(today.year, today.monthNumber, n).let { targetByDay[it.toString()] = TimeExact.hours(target(it)) }
 
         return FlexMonitorResult(
             limit = limit, warnFrom = Flextime.WARN_FROM, cap = Flextime.CAP_LIMIT,
@@ -259,18 +292,19 @@ object FlexMonitor {
             carried = r2(base.carried), carriedUntil = base.carriedUntil?.toString(),
             sinceStatement = r2(since), corrections = r2(corrections), flexDaysTaken = r2(takenFlex),
             changes = changes, unrecordedDays = unrecorded,
-            current = r2(current), status = Flextime.status(current) ?: FlexStatus.OK, overBy = r2(maxOf(0.0, current - limit)),
+            current = r2(current), status = Flextime.status(TimeExact.hours(current)) ?: FlexStatus.OK, overBy = if (mustInform) r2(current - limitSec) else 0.0,
             usualStart = start, endIfTarget = r2(endIfTarget),
-            plan = FlexPlan(planDays, r2(room), r2(endWithPlan), reachable, flexDays, planned),
+            plan = FlexPlan(planDays, r2(room), TimeExact.ratioHours(endWithPlanN, endWithPlanDen), reachable, flexDays, planned),
             countedUntil = key.toString(), statementAgeDays = age, oldStatement = age > OLD_STATEMENT_DAYS,
             maxCredit = MAX_CREDIT_HOURS,
             statementMonth = "${base.year}-${base.month.toString().padStart(2, '0')}",
             // hours the statement credited per day, while corrections of its month still count (entry preview)
             credited = if (base.carriedUntil == null) base.credited.entries.sortedBy { it.key }.associate { it.key.toString() to r2(it.value) } else emptyMap(),
             targetByDay = targetByDay,
-            mustInform = current > limit + 0.005,
+            mustInform = mustInform,
             previousOver = previousMonthOver(state, today),
-            capInfo = capInfo, negative = negative
+            capInfo = capInfo, negative = negative,
+            currentSeconds = current
         )
     }
 
@@ -279,33 +313,34 @@ object FlexMonitor {
      * contribution of the month's entries and of its flextime days to [FlexBalance.carried], moves
      * [FlexBalance.carriedUntil] to the end of the month and drops the month's free days, so the balance does not
      * jump. Returns the new state and the carried hours (null and the unchanged state when there is no balance or
-     * nothing of that month counts).
+     * nothing of that month counts). The carried hours are kept to the second, so closing month after month never
+     * loses or gains anything by rounding.
      */
     fun foldMonth(state: TrackerState, year: Int, month: Int): Pair<TrackerState, Double?> {
         val base = basis(state) ?: return state to null
         if (month !in 1..12) return state to null
-        val perDay = perDay(state)
+        val perDaySec = sec(perDay(state))
         val first = LocalDate(year, month, 1)
         val last = lastDayOf(year, month)
         val isStatementMonth = year == base.year && month == base.month && base.credited.isNotEmpty()
         if (last <= base.countedUntil && !isStatementMonth) return state to null
 
         val byDay = entriesByDay(state)
-        var added = 0.0
+        var added = 0L
         for ((day, entries) in byDay) {
             if (day < first || day > last) continue
-            dayDelta(base, day, entries, perDay)?.let { added += it.first }
+            dayDelta(base, day, entries, perDaySec)?.let { added += it.first }
         }
         val free = freeDays(state)
         for ((day, kind) in free) {
             if (day >= first && day <= last && kind == FLEX_DAY && day > base.countedUntil && day !in byDay) {
-                added -= Flextime.targetHours(day, perDay)
+                added -= Flextime.targetSeconds(day, perDaySec)
             }
         }
         val saldo = state.gleitzeitSaldo!!
         val until = if (base.countedUntil > last) base.countedUntil else last
         val folded = state.copy(
-            gleitzeitSaldo = saldo.copy(carried = r2(base.carried + added), carriedUntil = until.toString()),
+            gleitzeitSaldo = saldo.copy(carried = TimeExact.hours(base.carried + added), carriedUntil = until.toString()),
             flexFreeDays = free.filterKeys { it < first || it > last }.entries.sortedBy { it.key }.associate { it.key.toString() to it.value }
         )
         return folded to r2(added)
@@ -347,16 +382,20 @@ object FlexMonitor {
      * What the entries of one day add to the balance (the rule of [compute]). [entries] are plain records; for a day
      * after the counted range the target of the day counts, for a corrected day of the statement month the credited hours.
      */
-    fun dayContribution(m: FlexMonitorResult, perDay: Double, datum: String, entries: List<WorkEntry>): Double {
-        if (entries.isEmpty()) return 0.0
-        val day = iso(datum) ?: return 0.0
-        val credit = credit(net(entries))
-        if (datum > m.countedUntil) return credit - Flextime.targetHours(day, perDay)
+    fun dayContribution(m: FlexMonitorResult, perDay: Double, datum: String, entries: List<WorkEntry>): Double =
+        TimeExact.hours(dayContributionSeconds(m, perDay, datum, entries))
+
+    /** [dayContribution] in whole seconds. */
+    fun dayContributionSeconds(m: FlexMonitorResult, perDay: Double, datum: String, entries: List<WorkEntry>): Long {
+        if (entries.isEmpty()) return 0L
+        val day = iso(datum) ?: return 0L
+        val credit = creditSeconds(net(entries))
+        if (datum > m.countedUntil) return credit - Flextime.targetSeconds(day, sec(perDay))
         if (datum.startsWith(m.statementMonth) && m.credited.isNotEmpty() && !isPlainImport(entries)) {
-            val credited = m.credited[datum] ?: 0.0
-            return if (abs(credit - credited) > 0.005) credit - credited else 0.0
+            val credited = TimeExact.statementSeconds(m.credited[datum] ?: 0.0)
+            return if (differsFromStatement(credit, credited)) credit - credited else 0L
         }
-        return 0.0
+        return 0L
     }
 
     /**
@@ -368,28 +407,37 @@ object FlexMonitor {
         val perDay = perDay(state)
         fun dayOf(d: String) = state.dailyRecords[d] ?: emptyList()
         val others = dayOf(datum).filter { it.id != editingId }
-        val probe = WorkEntry("", datum, "", "", 0.0, 0.0, maxOf(0.0, netHours))
-        val before = dayContribution(m, perDay, datum, dayOf(datum))
-        val after = dayContribution(m, perDay, datum, others + probe)
+        val probe = WorkEntry("", datum, "", "", 0.0, 0.0, TimeExact.exact(maxOf(0.0, netHours)))
+        val before = dayContributionSeconds(m, perDay, datum, dayOf(datum))
+        val after = dayContributionSeconds(m, perDay, datum, others + probe)
         var change = after - before
         val old = editingId?.let { id -> state.dailyRecords.values.firstNotNullOfOrNull { list -> list.firstOrNull { it.id == id } } }
         if (old != null && old.datum != datum) {                       // the entry moves to another day
-            val a = dayContribution(m, perDay, old.datum, dayOf(old.datum))
-            val b = dayContribution(m, perDay, old.datum, dayOf(old.datum).filter { it.id != editingId })
+            val a = dayContributionSeconds(m, perDay, old.datum, dayOf(old.datum))
+            val b = dayContributionSeconds(m, perDay, old.datum, dayOf(old.datum).filter { it.id != editingId })
             change += b - a
         }
         val afterKey = datum > m.countedUntil
-        val dayNet = others.sumOf { it.totalStundenHeute } + maxOf(0.0, netHours)
+        val dayNet = net(others + probe)
         val counted = afterKey || (datum.startsWith(m.statementMonth) && m.credited.isNotEmpty())
+        val currentSeconds = m.currentSeconds ?: sec(m.current)
         return EntryPreview(
-            before = m.current, after = r2(m.current + change), change = r2(change), limit = m.limit, net = r2(dayNet), counted = counted,
+            before = m.current, after = r2(currentSeconds + change), change = r2(change), limit = m.limit, net = r2(dayNet), counted = counted,
             basisKind = if (afterKey) FlexChangeKind.AFTER else FlexChangeKind.CORRECTION,
-            basis = if (afterKey) Flextime.targetHours(iso(datum)!!, perDay) else (m.credited[datum] ?: 0.0)
+            basis = if (afterKey) Flextime.targetHours(iso(datum)!!, perDay) else (m.credited[datum] ?: 0.0),
+            beforeSeconds = currentSeconds, afterSeconds = currentSeconds + change
         )
     }
 
     /** Ask before saving when the entry takes the balance above the limit and higher than before. */
-    fun needsConfirmation(p: EntryPreview?): Boolean = p != null && p.after > p.limit + 0.004 && p.after > p.before + 0.004
+    fun needsConfirmation(p: EntryPreview?): Boolean {
+        if (p == null) return false
+        if (p.afterSeconds != null && p.beforeSeconds != null) return isAboveLimit(p) && p.afterSeconds > p.beforeSeconds
+        return p.after > p.limit + 0.004 && p.after > p.before + 0.004
+    }
+
+    /** True when the balance after the entry is above the limit, decided on two decimals like the statement (as shown). */
+    fun isAboveLimit(p: EntryPreview): Boolean = TimeExact.centiAbove(p.afterSeconds ?: sec(p.after), sec(p.limit))
 }
 
 enum class FlexChangeKind { AFTER, CORRECTION }
@@ -458,7 +506,9 @@ data class FlexMonitorResult(
     val mustInform: Boolean,
     val previousOver: PreviousOver?,
     val capInfo: CapInfo?,
-    val negative: NegativeInfo?
+    val negative: NegativeInfo?,
+    /** The exact balance today in seconds ([current] is rounded for display); null in results built elsewhere. */
+    val currentSeconds: Long? = null
 )
 
 /**
@@ -468,5 +518,7 @@ data class FlexMonitorResult(
  */
 data class EntryPreview(
     val before: Double, val after: Double, val change: Double, val limit: Double, val net: Double,
-    val counted: Boolean, val basisKind: FlexChangeKind, val basis: Double
+    val counted: Boolean, val basisKind: FlexChangeKind, val basis: Double,
+    /** The exact balances in seconds ([before]/[after] are rounded for display); null in previews built elsewhere. */
+    val beforeSeconds: Long? = null, val afterSeconds: Long? = null
 )

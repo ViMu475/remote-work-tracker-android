@@ -247,7 +247,7 @@ object SapTimeStatementParser {
                         endOnlyPattern.find(body)!!.let { day.incomplete.add(IncompleteBooking(end = "${it.groupValues[1]}:${it.groupValues[2]}")) }
                     else -> { day.unread++; continue }
                 }
-                if (hours != null) day.recorded = (day.recorded ?: 0.0) + hours
+                if (hours != null) day.recorded = TimeExact.sumHours(listOf(day.recorded ?: 0.0, hours))
                 continue
             }
             // an absence type: the text before the first time or number, on the day line or on a line with times

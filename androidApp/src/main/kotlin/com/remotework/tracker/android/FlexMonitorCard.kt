@@ -84,7 +84,7 @@ internal fun flexPreviewText(p: EntryPreview, lang: String): String {
     return if (isOverLimit(p)) text + " – " + t("fmon_preview_over", lang).format(numText(p.limit, lang)) else text
 }
 
-internal fun isOverLimit(p: EntryPreview): Boolean = p.after > p.limit + 0.004
+internal fun isOverLimit(p: EntryPreview): Boolean = FlexMonitor.isAboveLimit(p)
 
 internal fun flexConfirmText(p: EntryPreview, lang: String): String =
     t("fmon_confirm_over", lang).format(signedHours(p.after, lang), numText(p.limit, lang))
@@ -298,7 +298,7 @@ private fun FlexMonitorContent(m: FlexMonitorResult, lang: String, onFreeDay: (S
         if (plan.reachable) {
             if (rows.isNotEmpty()) Text(
                 t("fmon_plan_end", lang).format(signedHours(plan.endBalance, lang)), style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold, color = if (plan.endBalance > m.limit + 0.004) scheme.error else Color.Unspecified,
+                fontWeight = FontWeight.Bold, color = if (com.remotework.tracker.TimeExact.centiAbove(plan.endBalance, m.limit)) scheme.error else Color.Unspecified,
                 modifier = Modifier.testTag("fmon_plan_end")
             )
         } else {

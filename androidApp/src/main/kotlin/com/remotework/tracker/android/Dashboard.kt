@@ -76,6 +76,7 @@ import com.remotework.tracker.FlexEntry
 import com.remotework.tracker.FlexMonitorResult
 import com.remotework.tracker.FlexStatus
 import com.remotework.tracker.MonthData
+import com.remotework.tracker.TimeExact
 import com.remotework.tracker.TrackerCalculations
 import com.remotework.tracker.WorkEntry
 import com.remotework.tracker.WorkLocations
@@ -192,8 +193,16 @@ internal fun sparklinePoints(values: List<Double>): List<SparkPoint> {
 internal fun ringFraction(percent: Double): Float =
     if (percent.isNaN() || percent <= 0) 0f else (percent / 100.0).coerceAtMost(1.0).toFloat()
 
-/** Traffic light of the remote quota: the remote hours left in the month (same rule as before, see remainingLevel). */
-internal fun quotaLevel(data: MonthData): RemainingLevel = remainingLevel(data.maxRemoteStunden - data.istRemoteStundenLaufend)
+/** Traffic light of the remote quota: the remote hours left in the month at two decimals (see remainingLevel). */
+internal fun quotaLevel(data: MonthData): RemainingLevel = remainingLevel(remainingRemoteHours(data))
+
+/**
+ * Remote hours left in the month (negative when over the quota): the limit minus the remote hours, both as shown with
+ * two decimals ("like SAP", 0.01 h = 36 s), so the traffic light and the shown numbers agree. 70.4 h limit and
+ * 70.4 h + 12 s used (shown 70.40) leave 0.00 h (not over); 70.4 h + 18 s (70.41) leaves -0.01 h (over).
+ */
+internal fun remainingRemoteHours(data: MonthData): Double =
+    (TimeExact.centiHours(TimeExact.seconds(data.maxRemoteStunden)) - TimeExact.centiHours(TimeExact.seconds(data.istRemoteStundenLaufend))) / 100.0
 
 /** "+12,5", "-3,25", "0": at most two decimals, sign for positive values. */
 internal fun signedShort(v: Double, lang: String): String = (if (v > 0.004) "+" else "") + numText(v, lang)
@@ -229,7 +238,7 @@ internal fun chipDescription(day: StripDay, lang: String): String =
 
 internal fun ringDescription(data: MonthData, lang: String): String = t("ring_desc", lang).format(
     numText(data.tatsaechlicheRemoteQuote, lang), numText(data.individuelleQuote, lang),
-    numText((data.maxRemoteStunden - data.istRemoteStundenLaufend).coerceAtLeast(0.0), lang),
+    numText(remainingRemoteHours(data).coerceAtLeast(0.0), lang),
     quotaLightText(quotaLevel(data), lang)
 )
 
@@ -511,7 +520,7 @@ internal fun DashboardStats(data: MonthData, lang: String, stacked: Boolean) {
     val items = listOf(
         t("stat_ist", lang) to "${numText(data.istArbeitszeitLaufend, lang)} h",
         t("remote_count", lang) to "${numText(data.istRemoteStundenLaufend, lang)} h",
-        t("stat_room", lang) to "${numText((data.maxRemoteStunden - data.istRemoteStundenLaufend).coerceAtLeast(0.0), lang)} h"
+        t("stat_room", lang) to "${numText(remainingRemoteHours(data).coerceAtLeast(0.0), lang)} h"
     )
     if (stacked) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
