@@ -20,12 +20,16 @@ import androidx.compose.ui.text.TextStyle
 data class StatusColors(
     val success: Color, val onSuccess: Color, val successContainer: Color, val onSuccessContainer: Color,
     val warning: Color, val onWarning: Color, val warningContainer: Color, val onWarningContainer: Color,
-    val info: Color, val onInfo: Color
+    val info: Color, val onInfo: Color,
+    val warnRow: Color, val errRow: Color, val remoteDot: Color, val officeDot: Color
 )
 
 val LocalStatusColors = staticCompositionLocalOf {
     DesignTokens.light.toStatusColors()
 }
+
+/** The raw tokens of the active palette (for helpers that work on ARGB values, e.g. the day dots). */
+internal val LocalPalette = staticCompositionLocalOf { DesignTokens.light }
 
 /** Convenience accessor: MaterialTheme.status.success etc. */
 val MaterialTheme.status: StatusColors
@@ -36,7 +40,8 @@ private fun Long.c() = Color(this)
 internal fun Palette.toStatusColors() = StatusColors(
     success.c(), onSuccess.c(), successContainer.c(), onSuccessContainer.c(),
     warning.c(), onWarning.c(), warningContainer.c(), onWarningContainer.c(),
-    info.c(), onInfo.c()
+    info.c(), onInfo.c(),
+    warnRow.c(), errRow.c(), remoteDot.c(), officeDot.c()
 )
 
 private fun Palette.toColorScheme(dark: Boolean): ColorScheme {
@@ -73,10 +78,30 @@ private fun appTypography(): Typography {
     )
 }
 
+/** How the app chooses light or dark: stored in TrackerState.themeMode (null in data of older versions). */
+internal object ThemeModes {
+    const val SYSTEM = "system"
+    const val LIGHT = "light"
+    const val DARK = "dark"
+    val ALL = listOf(SYSTEM, LIGHT, DARK)
+
+    /**
+     * The effective mode: an explicit [themeMode] wins; without one (older saved data) a stored darkMode = true is
+     * kept as the user's override, everything else follows the system.
+     */
+    fun of(themeMode: String?, darkMode: Boolean): String =
+        themeMode?.takeIf { it in ALL } ?: if (darkMode) DARK else SYSTEM
+
+    fun isDark(themeMode: String?, darkMode: Boolean, systemDark: Boolean): Boolean = when (of(themeMode, darkMode)) {
+        DARK -> true
+        LIGHT -> false
+        else -> systemDark
+    }
+}
+
 /**
- * App theme. [darkMode] is the stored switch (TrackerState.darkMode); the format is unchanged, so a
- * stored "false" cannot be told apart from "never chosen" and the system setting is not consulted
- * ([followSystem] exists for that and defaults to false).
+ * App theme. [darkMode] is the resolved choice; with [followSystem] the system setting decides instead
+ * (MainActivity resolves TrackerState.themeMode / darkMode with [ThemeModes.isDark]).
  */
 @Composable
 fun RemoteWorkTrackerTheme(
@@ -86,7 +111,7 @@ fun RemoteWorkTrackerTheme(
 ) {
     val dark = if (followSystem) isSystemInDarkTheme() else darkMode
     val palette = if (dark) DesignTokens.dark else DesignTokens.light
-    CompositionLocalProvider(LocalStatusColors provides palette.toStatusColors()) {
+    CompositionLocalProvider(LocalStatusColors provides palette.toStatusColors(), LocalPalette provides palette) {
         MaterialTheme(
             colorScheme = palette.toColorScheme(dark),
             typography = appTypography(),

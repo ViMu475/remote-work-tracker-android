@@ -194,7 +194,7 @@ private fun PlanRow(datum: String, lines: List<String>, deltaText: String, delta
 }
 
 @Composable
-fun FlexMonitorCard(monitor: FlexMonitorResult?, lang: String, onFreeDay: (String, String?) -> Unit) {
+fun FlexMonitorCard(monitor: FlexMonitorResult?, lang: String, incompleteDays: Int = 0, onFreeDay: (String, String?) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Card(modifier = Modifier.fillMaxWidth().testTag("flex_monitor"), colors = appCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -202,6 +202,8 @@ fun FlexMonitorCard(monitor: FlexMonitorResult?, lang: String, onFreeDay: (Strin
                 t("fmon_title", lang), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                 modifier = Modifier.semantics { heading() }
             )
+            // days of the statement with missing bookings: the balance of the statement may be wrong
+            incompleteMonitorText(incompleteDays, lang)?.let { Notice(it, true, "fmon_statement_incomplete") }
             if (monitor == null) {
                 Text(t("fmon_none", lang), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, modifier = Modifier.testTag("fmon_none"))
             } else {

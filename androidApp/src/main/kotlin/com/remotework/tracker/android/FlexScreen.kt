@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -54,8 +55,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.remotework.tracker.Advice
 import com.remotework.tracker.AdviceCode
 import com.remotework.tracker.AdviceItem
@@ -571,7 +570,7 @@ fun FlexMonthSection(state: TrackerState, series: List<FlexEntry>, lang: String)
     val current = months.firstOrNull { "${it.jahr}-${it.monat}" == selected } ?: months.first()
     val analysis = remember(state, current) { Flextime.analyzeMonth(state, current.jahr, current.monat) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).testTag("flex_month_chips"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (e in months) {
                 val key = "${e.jahr}-${e.monat}"
                 MonthChip("${monthShort(e.monat, lang)} ${e.jahr % 100}", key == "${current.jahr}-${current.monat}") { selected = key }
@@ -595,40 +594,35 @@ private fun SectionHeading(text: String) {
     )
 }
 
-/** Full-screen flextime view: trend chart, proposals and month analysis. */
-@Composable
-fun FlexDialog(state: TrackerState, lang: String, onDismiss: () -> Unit) {
-    val series = remember(state) { Flextime.series(state) }
-    val advice = remember(state) {
-        val latest = series.lastOrNull { it.gesamt != null }
-        Flextime.advice(state, entries = series, analysis = latest?.let { Flextime.analyzeMonth(state, it.jahr, it.monat) })
-    }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        t("flex_title", lang), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f).semantics { heading() }
-                    )
-                    TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(t("close", lang)) }
-                }
-                Box(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.TopCenter) {
-                    Column(
-                        Modifier.widthIn(max = 640.dp).fillMaxSize().testTag("flex_scroll").verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp).padding(bottom = 24.dp)
-                    ) {
-                        FlexChart(series, lang)
-                        SectionHeading(t("flex_advice_title", lang))
-                        FlexAdviceSection(advice, lang)
-                        SectionHeading(t("flex_month_title", lang))
-                        FlexMonthSection(state, series, lang)
-                    }
-                }
+/**
+ * The flextime trend on the "Verlauf" tab (formerly a full-screen dialog): chart with the zones, proposals and the
+ * analysis of one month.
+ */
+internal fun LazyListScope.flexTrendItems(state: TrackerState, lang: String) {
+    item(key = "flex_trend") {
+        val series = remember(state) { Flextime.series(state) }
+        Card(modifier = Modifier.fillMaxWidth().testTag("flex_trend"), colors = appCardColors()) {
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    t("flex_title", lang), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 8.dp).semantics { heading() }
+                )
+                FlexChart(series, lang)
             }
+        }
+    }
+    item(key = "flex_advice") {
+        val series = remember(state) { Flextime.series(state) }
+        if (series.none { it.gesamt != null || it.aktuell != null }) return@item
+        val advice = remember(state) {
+            val latest = series.lastOrNull { it.gesamt != null }
+            Flextime.advice(state, entries = series, analysis = latest?.let { Flextime.analyzeMonth(state, it.jahr, it.monat) })
+        }
+        Column {
+            SectionHeading(t("flex_advice_title", lang))
+            FlexAdviceSection(advice, lang)
+            SectionHeading(t("flex_month_title", lang))
+            FlexMonthSection(state, series, lang)
         }
     }
 }

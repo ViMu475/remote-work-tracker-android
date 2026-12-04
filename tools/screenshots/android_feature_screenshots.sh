@@ -39,10 +39,12 @@ sleep 2
 "$ADB" wait-for-device
 
 IME="$(dsh settings get secure default_input_method | tr -d '\r')"
+IMES="$(dsh ime list -s | tr -d '\r')"                      # all enabled input methods (keyboard, voice input, ...)
 restore() {
     set +e
     dsh am broadcast -a com.android.systemui.demo -e command exit >/dev/null
     dsh settings put global sysui_demo_allowed 0
+    for m in $IMES; do dsh ime enable "$m" >/dev/null; done
     if [ -n "$IME" ] && [ "$IME" != null ]; then dsh ime enable "$IME" >/dev/null; dsh ime set "$IME" >/dev/null; fi
     for s in window_animation_scale transition_animation_scale animator_duration_scale; do dsh settings put global "$s" 1; done
     dsh rm -f "/sdcard/Download/$PDF_NAME"
@@ -54,9 +56,9 @@ trap restore EXIT
 # the demo day
 dsh settings put global auto_time 0
 dsh date 112510002030.00 >/dev/null
-# no animations, no soft keyboard
+# no animations, no soft keyboard and no voice input (it would take the keyboard's place)
 for s in window_animation_scale transition_animation_scale animator_duration_scale; do dsh settings put global "$s" 0; done
-if [ -n "$IME" ] && [ "$IME" != null ]; then dsh ime disable "$IME" >/dev/null; fi
+for m in $IMES; do dsh ime disable "$m" >/dev/null; done
 # clean status bar: 10:00, full battery, Wi-Fi only, no notifications
 dsh settings put global sysui_demo_allowed 1
 demo() { dsh am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }

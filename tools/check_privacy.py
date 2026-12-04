@@ -49,8 +49,10 @@ TEXT_SUFFIXES = {'.kt', '.kts', '.swift', '.properties', '.gradle', '.plist', '.
 
 EMAIL = re.compile(r'[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}')
 ALLOWED_MAIL_DOMAINS = ('example.com', 'example.org', 'users.noreply.github.com')
-# The one public contact address, allowed only in the privacy policy that the app store links to.
-PUBLIC_CONTACT = {('PRIVACY.md', 'illyriasupport@gmail.com')}
+# The one public contact address, allowed only in the privacy policy that the app store links to and in the
+# "About the app" dialog (About.kt).
+PUBLIC_CONTACT = {('PRIVACY.md', 'illyriasupport@gmail.com'),
+                  ('androidApp/src/main/kotlin/com/remotework/tracker/android/About.kt', 'illyriasupport@gmail.com')}
 RULES = [
     ('street address', re.compile(r'\b[A-ZÄÖÜ][a-zäöüß]+(?:straße|strasse|str\.|weg|platz|allee|gasse)\s+\d+[a-z]?\b')),
     ('postal code and city', re.compile(r'\b\d{5}\s+[A-ZÄÖÜ][a-zäöüß]{2,}\b')),

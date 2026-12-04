@@ -71,7 +71,14 @@ data class TrackerState(
     /** Flextime per month (balance at the start/end and change), one entry per imported statement month. */
     val gleitzeitVerlauf: List<FlexEntry> = emptyList(),
     /** Working days marked for the flextime plan: ISO date -> [FlexMonitor.FLEX_DAY] or [FlexMonitor.LEAVE]. */
-    val flexFreeDays: Map<String, String> = emptyMap()
+    val flexFreeDays: Map<String, String> = emptyMap(),
+    /** Statement check per statement month ("YYYY-MM"): findings of the last imported statement and what was checked. */
+    val statementChecks: Map<String, MonthCheck> = emptyMap(),
+    /**
+     * Light/dark choice: "system", "light" or "dark"; null in data of older versions (then [darkMode] = true is kept
+     * as the user's choice and everything else follows the system). [darkMode] is still written for older versions.
+     */
+    val themeMode: String? = null
 )
 
 object MonthNames {

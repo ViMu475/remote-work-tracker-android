@@ -5,8 +5,8 @@ import android.net.Uri
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -108,8 +108,8 @@ class FlexInstrumentedTest {
         return s
     }
 
-    /** The scrollable column of the flextime dialog (the dashboard behind it has its own list). */
-    private fun flexDialogScroll() = compose.onNodeWithTag("flex_scroll")
+    /** The list of the "Verlauf" tab (monitor, trend chart, proposals, month analysis). */
+    private fun flexDialogScroll() = compose.onNodeWithTag("screen_$TAB_TREND")
 
     /** Scrolls the dialog until the text is composed and then until it is fully on screen. */
     private fun scrollFlexDialogTo(text: String) {
@@ -118,28 +118,34 @@ class FlexInstrumentedTest {
     }
 
     /** The dashboard is a lazy list: items far down are only composed after scrolling to them. */
-    private fun scrollDashboardTo(text: String) = compose.onNode(hasScrollAction()).performScrollToNode(hasText(text))
+    private fun scrollDashboardTo(text: String) = compose.scrollMainTo(hasText(text))
 
-    /** A text inside the flextime dialog (the dashboard behind it shows some of the same words). */
-    private fun inFlexDialog(text: String) = hasText(text).and(hasAnyAncestor(hasTestTag("flex_scroll")))
+    /** A text on the "Verlauf" tab. */
+    private fun inFlexDialog(text: String) = hasText(text).and(hasAnyAncestor(hasTestTag("screen_$TAB_TREND")))
 
     private fun SemanticsNodeInteraction.assertPresent() = assertTrue(fetchSemanticsNode() != null)
 
     // ---- usage ----
 
     @Test
-    fun withoutFlextimeThereIsNoButton() {
+    fun withoutFlextimeTheTrendTabSaysSoAndHasNoProposals() {
         launch(base())
-        assertEquals(0, compose.onAllNodesWithText("Gleitzeit-Verlauf").fetchSemanticsNodes().size)
+        compose.openTab(TAB_TREND)
+        scrollDashboardTo("Noch keine Gleitzeit-Daten. Laden Sie Zeitnachweise, um den Verlauf zu sehen.")
+        assertEquals(0, compose.onAllNodesWithText("Empfehlungen").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Monatsanalyse").fetchSemanticsNodes().size)
     }
 
     @Test
-    fun theDashboardButtonOpensChartProposalsAndMonthAnalysis() {
+    fun theTrendTabShowsChartProposalsAndMonthAnalysis() {
         launch(overtimeState())
-        compose.onNodeWithText("Gleitzeit-Verlauf").performScrollTo().assertIsDisplayed()
         screenshot("android-01-dashboard")
-        compose.onNodeWithText("Gleitzeit-Verlauf").performClick()
+        // the flextime tile of the overview leads to the trend tab
+        compose.onNodeWithTag("tile_flex").performClick()
         compose.waitForIdle()
+        compose.onNodeWithTag("tab_$TAB_TREND").assertIsSelected()
+        compose.scrollMainTo(hasTestTag("flex_trend"))
+        compose.onNodeWithText("Gleitzeit-Verlauf").performScrollTo().assertIsDisplayed()
 
         compose.onNodeWithContentDescription("Gleitzeit-Saldo pro Monat", substring = true).assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("Rot: über 40 h", substring = true).fetchSemanticsNodes().isNotEmpty())   // summary and badge
@@ -157,15 +163,14 @@ class FlexInstrumentedTest {
         flexDialogScroll().performTouchInput { swipeUp() }
         screenshot("android-05-tage")
 
-        compose.onNodeWithText("Schließen").performClick()
-        compose.waitForIdle()
+        compose.openTab(TAB_OVERVIEW)
         assertEquals(0, compose.onAllNodesWithText("Empfehlungen").fetchSemanticsNodes().size)
     }
 
     @Test
     fun theProposalsNameTheHoursToReduceAndTheCauses() {
         launch(overtimeState())
-        compose.onNodeWithText("Gleitzeit-Verlauf").performScrollTo().performClick()
+        compose.openTab(TAB_TREND)
         scrollFlexDialogTo("Gleitzeittage")
         compose.onNodeWithText("Gleitzeittage nehmen", substring = true).assertPresent()
         compose.onNodeWithText("Das Saldo liegt über 60 h", substring = true).assertPresent()
@@ -175,10 +180,10 @@ class FlexInstrumentedTest {
     @Test
     fun aMonthChipSwitchesTheAnalysis() {
         launch(overtimeState())
-        compose.onNodeWithText("Gleitzeit-Verlauf").performScrollTo().performClick()
+        compose.openTab(TAB_TREND)
         scrollFlexDialogTo("Monatsanalyse")
         flexDialogScroll().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.5f) }        // bring the chips into view
-        compose.onAllNodes(isSelectable().and(hasAnyAncestor(hasTestTag("flex_scroll"))))[1].performClick()   // the month before the latest
+        compose.onAllNodes(isSelectable().and(hasAnyAncestor(hasTestTag("flex_month_chips"))))[1].performClick()   // the month before the latest
         compose.waitForIdle()
         compose.onNode(inFlexDialog(monthYearText(MonthRef(2026, 9), "de"))).assertPresent()
         // September has a balance but no daily entries: only the figures of the statement, no "net minus target" of zero entries
@@ -198,6 +203,7 @@ class FlexInstrumentedTest {
         }
         assertTrue("no month was closed into the history", s.monatlicheHistorie.isNotEmpty())
         launch(s)
+        compose.openTab(TAB_REPORTS)
         scrollDashboardTo("Abschlussbericht")
         compose.onNodeWithText("Abschlussbericht").performClick()
         compose.waitForIdle()
@@ -208,7 +214,8 @@ class FlexInstrumentedTest {
     @Test
     fun englishLabels() {
         launch(overtimeState("en"))
-        compose.onNodeWithText("Flextime trend").performScrollTo().performClick()
+        compose.openTab(TAB_TREND)
+        compose.scrollMainTo(hasText("Flextime trend"))
         scrollFlexDialogTo("Recommendations")
         compose.onNodeWithText("Recommendations").assertPresent()
         scrollFlexDialogTo("Month analysis")
@@ -240,15 +247,14 @@ class FlexInstrumentedTest {
         }
         assertTrue("flextime series is empty", Flextime.series(s).size >= 10)
         launch(s)
-        compose.onNodeWithText("Gleitzeit-Verlauf").performScrollTo().performClick()
+        compose.openTab(TAB_TREND)
         compose.waitForIdle()
         screenshot("android-real-01-verlauf")
         scrollFlexDialogTo("Empfohlen")
         screenshot("android-real-02-empfehlungen")
         scrollFlexDialogTo("Netto minus Soll")
         screenshot("android-real-03-monatsanalyse")
-        compose.onNodeWithText("Schließen").performClick()
-        compose.waitForIdle()
+        compose.openTab(TAB_REPORTS)
         scrollDashboardTo("Abschlussbericht")
         compose.onNodeWithText("Abschlussbericht").performClick()
         compose.waitForIdle()

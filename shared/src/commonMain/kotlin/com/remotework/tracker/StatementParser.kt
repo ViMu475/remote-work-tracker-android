@@ -31,6 +31,42 @@ data class FlexBalance(
     val carriedUntil: String? = null
 )
 
+/** A booking with only one time: [start] without end ("clock-out missing") or [end] without start. */
+@Serializable
+data class IncompleteBooking(val start: String? = null, val end: String? = null)
+
+/**
+ * What the statement says about one day (one day line plus its continuation lines).
+ * [plannedHours] = "Plnd" (target), [creditedHours] = "Skel." (credited), [recordedHours] = sum of the "Hrs" column of
+ * the booking lines (null without booking lines). [absences] are the non-booking types of the day (Leave, Flexitime
+ * Compensation, holidays, ...), [incomplete] the bookings with only one time, [unreadLines] booking lines that could
+ * not be read at all.
+ */
+data class DayInfo(
+    val date: String,
+    val plannedHours: Double = 0.0,
+    val creditedHours: Double? = null,
+    val recordedHours: Double? = null,
+    val absences: List<String> = emptyList(),
+    val incomplete: List<IncompleteBooking> = emptyList(),
+    val unreadLines: Int = 0
+)
+
+/** One line of the "Messages" section of a statement ("Clock-out cannot be delimited", ...). [date] is ISO. */
+data class StatementMessage(val date: String, val text: String)
+
+/** Everything the statement check needs: the days and the messages of one statement month. */
+data class StatementDetails(
+    val year: Int,
+    val month: Int,
+    val days: List<DayInfo>,
+    val messages: List<StatementMessage>,
+    val keyDate: String? = null
+) {
+    /** "YYYY-MM" of the statement month. */
+    val monthKey: String get() = "$year-${month.toString().padStart(2, '0')}"
+}
+
 // Pure text parsing of SAP time statements (no Android dependencies, unit-testable)
 object SapTimeStatementParser {
     private val dateRangePatternEn = Regex("""from\s+\d{2}\.(\d{2})\.(\d{4})\s+to""", RegexOption.IGNORE_CASE)
@@ -119,6 +155,113 @@ object SapTimeStatementParser {
     }
 
     private val timePattern = Regex("""(\d{2}):(\d{2})\s+(\d{2}):(\d{2})\s+(\d+[,\.]\d+)""")
+
+    // A booking with one time: "08:13   :   0,00" (no end) or ":   17:00   0,00" (no start)
+    private val startOnlyPattern = Regex("""(?<![\d:])(\d{2}):(\d{2})\s+:(?!\d)""")
+    private val endOnlyPattern = Regex("""(?<![\d:]):\s+(\d{2}):(\d{2})(?![:\d])""")
+    private val anyTime = Regex("""(?<!\d)\d{2}:\d{2}(?!\d)""")
+    private val sectionEnd = Regex("""^(Monthly\s+Overview|Monats(?:übersicht|uebersicht)|Messages|Meldungen|Overview\s+for\s+the\s+period|Übersicht\s+für\s+den\s+Zeitraum|Absence\s+Entitlements|Abwesenheitsansprüche|Appendix|Anhang)""", RegexOption.IGNORE_CASE)
+    private val messagesStart = Regex("""^(Messages|Meldungen)\s*$""", RegexOption.IGNORE_CASE)
+    private val messagesEnd = Regex("""^(Overview\s+for\s+the\s+period|Übersicht\s+für\s+den\s+Zeitraum|Absence\s+Entitlements|Abwesenheitsansprüche|Appendix|Anhang|Monthly\s+Overview|Monats(?:übersicht|uebersicht))""", RegexOption.IGNORE_CASE)
+    private val messageLine = Regex("""^(\d{2})\.(\d{2})\.(\d{4})\s+(\S.*)$""")
+    private val messageTail = Regex("""(?:\s+\d{1,3}(?:\.\d{3})*,\d{2}-?)?(?:\s+(?:Note|Hinweis|Information|Info|Warning|Warnung|Error|Fehler))?\s*$""", RegexOption.IGNORE_CASE)
+    private val pageFooter = Regex("""^(Page|Seite)\b""", RegexOption.IGNORE_CASE)
+    private val weeklyTotal = Regex("""^(Weekly\s+Total|Wochensumme)""", RegexOption.IGNORE_CASE)
+    private val noAbsence = setOf("off", "arbeitsfrei", "frei")
+
+    private fun number(m: MatchResult): Double? {
+        val v = m.groupValues[1].replace(".", "").replace(",", ".").toDoubleOrNull() ?: return null
+        return if (m.groupValues[2].isNotEmpty()) -v else v
+    }
+
+    /**
+     * Days and messages of a statement for the statement check (see [StatementCheck]); null without a statement
+     * period in the text. [parse] is unchanged: it still returns only the complete bookings.
+     */
+    fun parseDetails(text: String): StatementDetails? {
+        val range = dateRangePatternEn.find(text) ?: dateRangePatternDe.find(text) ?: filenamePattern.find(text)?.let { m ->
+            // the file name pattern has (year, month); bring it into (month, year) order
+            return parseDetailsFor(text, m.groupValues[1].toInt(), m.groupValues[2].toInt())
+        } ?: return null
+        val month = range.groupValues[1].toIntOrNull() ?: return null
+        val year = range.groupValues[2].toIntOrNull() ?: return null
+        return parseDetailsFor(text, year, month)
+    }
+
+    private class DayBuilder(val date: String) {
+        var planned = 0.0
+        var credited: Double? = null
+        var recorded: Double? = null
+        val absences = ArrayList<String>()
+        val incomplete = ArrayList<IncompleteBooking>()
+        var unread = 0
+        fun build() = DayInfo(date, planned, credited, recorded, absences.toList(), incomplete.toList(), unread)
+    }
+
+    private fun parseDetailsFor(text: String, year: Int, month: Int): StatementDetails? {
+        if (month !in 1..12) return null
+        val days = LinkedHashMap<String, DayBuilder>()
+        val messages = ArrayList<StatementMessage>()
+        var current: DayBuilder? = null
+        var inDays = true
+        var inMessages = false
+        for (raw in text.split("\n")) {
+            val line = raw.trim()
+            if (line.isEmpty()) continue
+            if (messagesStart.matches(line)) { inMessages = true; inDays = false; current = null; continue }
+            if (inMessages) {
+                if (messagesEnd.containsMatchIn(line)) { inMessages = false; continue }
+                val m = messageLine.find(line) ?: continue
+                val rest = m.groupValues[4]
+                if (pageFooter.containsMatchIn(rest) || !rest.first().isLetter()) continue
+                val date = isoDate(m.groupValues[3].toInt(), m.groupValues[2].toInt(), m.groupValues[1].toInt()) ?: continue
+                val msg = rest.replace(messageTail, "").trim()
+                if (msg.isNotEmpty()) messages.add(StatementMessage(date, msg))
+                continue
+            }
+            if (!inDays) continue
+            if (sectionEnd.containsMatchIn(line)) { inDays = false; current = null; continue }
+            if (weeklyTotal.containsMatchIn(line)) { current = null; continue }
+            val dayMatch = dayPattern.find(line)
+            var body = line
+            if (dayMatch != null) {
+                val date = isoDate(year, month, dayMatch.groupValues[1].toInt())
+                current = date?.let { days.getOrPut(it) { DayBuilder(it) } }
+                body = line.substring(dayMatch.range.last + 1).trim()
+                current?.let { day ->
+                    val numbers = dayNumber.findAll(body).toList()
+                    if (numbers.size >= 4) {
+                        number(numbers[numbers.size - 4])?.let { day.planned = it }
+                        day.credited = number(numbers[numbers.size - 3])
+                    }
+                }
+            }
+            val day = current ?: continue
+            if (isBookingLine(body)) {
+                val hours = dayNumber.find(body)?.let { number(it) }
+                when {
+                    timePattern.containsMatchIn(body) -> {}
+                    startOnlyPattern.containsMatchIn(body) ->
+                        startOnlyPattern.find(body)!!.let { day.incomplete.add(IncompleteBooking(start = "${it.groupValues[1]}:${it.groupValues[2]}")) }
+                    endOnlyPattern.containsMatchIn(body) ->
+                        endOnlyPattern.find(body)!!.let { day.incomplete.add(IncompleteBooking(end = "${it.groupValues[1]}:${it.groupValues[2]}")) }
+                    else -> { day.unread++; continue }
+                }
+                if (hours != null) day.recorded = (day.recorded ?: 0.0) + hours
+                continue
+            }
+            // an absence type: the text before the first time or number, on the day line or on a line with times
+            if (dayMatch == null && !anyTime.containsMatchIn(body)) continue
+            val label = body.split(anyTime, 2)[0].split(dayNumber, 2)[0].trim().trimEnd(':').trim()
+            if (label.isNotEmpty() && label.lowercase() !in noAbsence && label.any { it.isLetter() } && label !in day.absences) {
+                day.absences.add(label)
+            }
+        }
+        return StatementDetails(year, month, days.values.map { it.build() }, messages, parseKeyDate(text))
+    }
+
+    private fun isoDate(year: Int, month: Int, day: Int): String? =
+        try { kotlinx.datetime.LocalDate(year, month, day).toString() } catch (e: Exception) { null }
 
     fun parse(text: String): List<ParsedWorkEntry> {
 

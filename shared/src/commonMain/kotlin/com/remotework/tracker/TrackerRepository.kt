@@ -132,7 +132,10 @@ class TrackerRepository(private val storage: LocalStorage) {
         pauseMinutes: Double,
         remoteHours: Double?,
         location: String? = null
-    ): OperationResult = addEntry(state, datum, startTime, endTime, pauseMinutes, remoteHours, null, location)
+    ): OperationResult {
+        val result = addEntry(state, datum, startTime, endTime, pauseMinutes, remoteHours, null, location)
+        return result.state?.let { OperationResult(state = acknowledgeFixedDay(it, datum)) } ?: result
+    }
 
     /**
      * A statement balance with only plausible figures: NaN / absurdly large numbers, a damaged key date, damaged
@@ -247,12 +250,15 @@ class TrackerRepository(private val storage: LocalStorage) {
         state: TrackerState,
         entries: List<ParsedWorkEntry>,
         flexBalance: FlexBalance?,
-        replaceMonth: MonthRef? = null
+        replaceMonth: MonthRef? = null,
+        details: StatementDetails? = null
     ): StatementImportResult {
+        // the statement check only warns: it never stops the import
+        val findings = details?.let { StatementCheck.check(it, entries.filter { e -> e.datum.startsWith(it.monthKey + "-") }) } ?: emptyList()
         if (replaceMonth != null) {
             val clashes = monthClashes(state, replaceMonth.year, replaceMonth.month, entries)
             // the whole month is rejected: nothing changes (no entries, no flextime balance)
-            if (clashes.isNotEmpty()) return StatementImportResult(state, 0, 0, clashes, rejected = true)
+            if (clashes.isNotEmpty()) return StatementImportResult(state, 0, 0, clashes, rejected = true, findings = findings)
         }
         var s = if (replaceMonth != null) replaceStatementEntries(state, replaceMonth.year, replaceMonth.month, entries) else state
         var imported = 0
@@ -279,7 +285,58 @@ class TrackerRepository(private val storage: LocalStorage) {
                 errors.add("${entry.datum}: ${outcome.result.error ?: ""}")
             }
         }
-        return StatementImportResult(withFlexBalance(s, flexBalance), imported, remote, errors, corrected, confirmed)
+        val checked = if (details != null) withStatementCheck(s, details, findings, flexBalance?.keyDate) else s
+        return StatementImportResult(withFlexBalance(checked, flexBalance), imported, remote, errors, corrected, confirmed,
+            findings = findings)
+    }
+
+    /**
+     * Stores the [findings] of a statement for its month (replacing those of an earlier statement of that month).
+     * Acknowledgements stay for findings that are still there; those of fixed findings are dropped.
+     */
+    fun withStatementCheck(state: TrackerState, details: StatementDetails, findings: List<CheckFinding>, keyDate: String? = null): TrackerState {
+        val key = details.monthKey
+        val keys = findings.map { it.key }.toSet()
+        val kept = state.statementChecks[key]?.acknowledged?.filter { it in keys }?.toSet() ?: emptySet()
+        val check = MonthCheck(keyDate ?: details.keyDate, findings, kept)
+        return state.copy(statementChecks = state.statementChecks + (key to check))
+    }
+
+    /** Marks a finding as checked ("Geprüft"): it stays documented but turns grey. */
+    fun acknowledgeFinding(state: TrackerState, date: String, code: String): TrackerState = setAcknowledged(state, date, code, true)
+
+    /** Takes back [acknowledgeFinding]. */
+    fun unacknowledgeFinding(state: TrackerState, date: String, code: String): TrackerState = setAcknowledged(state, date, code, false)
+
+    private fun setAcknowledged(state: TrackerState, date: String, code: String, on: Boolean): TrackerState {
+        if (date.length < 7) return state
+        val key = date.substring(0, 7)
+        val check = state.statementChecks[key] ?: return state
+        val findingKey = "$date|$code"
+        if (check.findings.none { it.key == findingKey }) return state
+        val ack = if (on) check.acknowledged + findingKey else check.acknowledged - findingKey
+        return state.copy(statementChecks = state.statementChecks + (key to check.copy(acknowledged = ack)))
+    }
+
+    /** The findings of all statement months, oldest day first. */
+    fun allFindings(state: TrackerState): List<CheckFinding> =
+        state.statementChecks.values.flatMap { it.findings }.sortedBy { it.date }
+
+    /** Findings not yet marked as checked for the month [year]-[month]. */
+    fun openFindings(state: TrackerState, year: Int, month: Int): List<CheckFinding> =
+        state.statementChecks["$year-${month.toString().padStart(2, '0')}"]?.open ?: emptyList()
+
+    /**
+     * Adding or editing an entry on a day flagged red because bookings are missing marks those findings as checked
+     * (the user fixed the day by hand).
+     */
+    private fun acknowledgeFixedDay(state: TrackerState, datum: String): TrackerState {
+        if (datum.length < 7) return state
+        val key = datum.substring(0, 7)
+        val check = state.statementChecks[key] ?: return state
+        val fixed = check.findings.filter { it.date == datum && it.code in StatementCheck.FIXED_BY_EDIT }.map { it.key }
+        if (fixed.isEmpty() || check.acknowledged.containsAll(fixed)) return state
+        return state.copy(statementChecks = state.statementChecks + (key to check.copy(acknowledged = check.acknowledged + fixed)))
     }
 
     /**
@@ -391,7 +448,7 @@ class TrackerRepository(private val storage: LocalStorage) {
      * of earlier statements stay in the flextime trend.
      */
     fun deleteAllEntries(state: TrackerState): TrackerState =
-        recalculateMonthlyTotals(FlexMonitor.reset(state.copy(dailyRecords = emptyMap())))
+        recalculateMonthlyTotals(FlexMonitor.reset(state.copy(dailyRecords = emptyMap(), statementChecks = emptyMap())))
 
     fun deleteEntry(state: TrackerState, entryId: String): TrackerState {
         val updatedRecords = state.dailyRecords.toMutableMap()
@@ -943,7 +1000,7 @@ class TrackerRepository(private val storage: LocalStorage) {
         updatedRecords[datum] = dayEntries
 
         val newState = recalculateMonthlyTotals(state.copy(dailyRecords = updatedRecords))
-        return OperationResult(state = newState)
+        return OperationResult(state = acknowledgeFixedDay(newState, datum))
     }
 
     // Feature 2: Update Settings
@@ -1006,7 +1063,9 @@ data class StatementImportResult(
     val corrected: Int = 0,
     val confirmed: Int = 0,
     /** The month was not taken over (own entries clash with its bookings): [state] is unchanged, [errors] name the days. */
-    val rejected: Boolean = false
+    val rejected: Boolean = false,
+    /** What the statement check found in the statement (only a warning, the import is never blocked by it). */
+    val findings: List<CheckFinding> = emptyList()
 ) {
     val added: Int get() = imported - corrected - confirmed
 }

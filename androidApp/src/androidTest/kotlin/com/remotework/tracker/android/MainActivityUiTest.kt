@@ -5,9 +5,12 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -82,7 +85,7 @@ class MainActivityUiTest {
     private fun storedState() = repository.loadState()
 
     private fun scrollTo(text: String) {
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText(text))
+        compose.scrollMainTo(hasText(text))
     }
 
     // --- start screen -----------------------------------------------------------------------------
@@ -90,15 +93,22 @@ class MainActivityUiTest {
     @Test
     fun freshStart_showsGermanDashboardWithoutEntries() {
         launch()
-        compose.onNodeWithText("Remote Work Tracker").assertIsDisplayed()
-        compose.onNodeWithText("Remote-Stunden").assertIsDisplayed()
+        // bottom navigation with the four destinations, the overview is selected
+        for (label in listOf("Übersicht", "Einträge", "Verlauf", "Berichte")) compose.onNodeWithText(label).assertIsDisplayed()
+        compose.onNodeWithTag("tab_overview").assertIsSelected()
+        compose.onNodeWithText("Gleitzeit heute").assertIsDisplayed()
+        compose.onNodeWithText("Remote-Quote").assertIsDisplayed()
+        scrollTo("Noch keine Einträge")
         compose.onNodeWithText("Noch keine Einträge").assertIsDisplayed()
-        compose.onNodeWithText("EN").assertIsDisplayed() // toggle shows the language to switch to
+        // the language item names the language to switch to
+        compose.onNodeWithTag("more_menu").performClick()
+        compose.onNodeWithText("English").assertIsDisplayed()
     }
 
     @Test
     fun seededEntry_isListedWithItsHours() {
         launch(seededState())
+        compose.openTab(TAB_ENTRIES)
         compose.onNodeWithText("06.10.2025").assertIsDisplayed()
         compose.onNodeWithText("Remote: 8,00h | Netto: 8,00h").assertIsDisplayed()
     }
@@ -113,12 +123,16 @@ class MainActivityUiTest {
         compose.onNodeWithText("Datum (YYYY-MM-DD)").performTextReplacement("2025-10-06")
         compose.onNodeWithText("Speichern").performClick()
 
-        compose.waitUntil(5_000) {
-            compose.onAllNodesWithText("06.10.2025").fetchSemanticsNodes().isNotEmpty()
-        }
+        compose.waitUntil(5_000) { storedState().dailyRecords.isNotEmpty() }
+        // the app switched to the month of the entry: title, latest entries, day list
+        compose.onNodeWithTag("month_title").assertTextEquals("Oktober 2025")
+        compose.onNodeWithTag("recent_" + storedState().dailyRecords.getValue("2025-10-06").single().id).assertExists()
+        compose.openTab(TAB_ENTRIES)
+        compose.onNodeWithText("06.10.2025").assertIsDisplayed()
         compose.onNodeWithText("Einträge (Oktober 2025)").assertIsDisplayed()
         assertEquals(1, storedState().dailyRecords["2025-10-06"]?.size)
-        // the card shows the new month's totals (the automatic month switch itself is not persisted)
+        // the report shows the new month's totals (the automatic month switch itself is not persisted)
+        compose.openTab(TAB_REPORTS)
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("8,0h").fetchSemanticsNodes().isNotEmpty()
         }
@@ -153,6 +167,7 @@ class MainActivityUiTest {
     @Test
     fun deleteEntry_asksForConfirmationAndRemovesTheEntry() {
         launch(seededState())
+        compose.openTab(TAB_ENTRIES)
         compose.onNodeWithContentDescription("Eintrag 2025-10-06 löschen").performClick()
         compose.onNodeWithText("Wirklich löschen?").assertIsDisplayed()
         assertEquals("nothing deleted before confirming", 1, storedState().dailyRecords.size)
@@ -168,6 +183,7 @@ class MainActivityUiTest {
     @Test
     fun deleteEntry_cancelKeepsTheEntry() {
         launch(seededState())
+        compose.openTab(TAB_ENTRIES)
         compose.onNodeWithContentDescription("Eintrag 2025-10-06 löschen").performClick()
         compose.onNodeWithText("Abbrechen").performClick()
         compose.waitForIdle()
@@ -180,8 +196,8 @@ class MainActivityUiTest {
     @Test
     fun clearAll_askForConfirmationAndCancelKeepsTheData() {
         launch(seededState())
-        scrollTo("Alles löschen")
-        compose.onNodeWithText("Alles löschen").performClick()
+        compose.menu("menu_settings")
+        compose.onNodeWithText("Alles löschen").performScrollTo().performClick()
 
         compose.onNodeWithText(
             "Wirklich alles löschen? Historie, Einträge und Einstellungen werden zurückgesetzt.", substring = true
@@ -193,7 +209,7 @@ class MainActivityUiTest {
             compose.onAllNodesWithText("Wirklich alles löschen?", substring = true).fetchSemanticsNodes().isEmpty()
         }
         assertEquals(1, storedState().dailyRecords.size)
-        scrollTo("06.10.2025")
+        compose.openTab(TAB_ENTRIES)
         compose.onNodeWithText("06.10.2025").assertIsDisplayed()
     }
 
@@ -201,8 +217,8 @@ class MainActivityUiTest {
     fun clearAll_confirmDeletesEverythingAndResetsSettings() {
         val seed = seededState().copy(language = "de", darkMode = true, individuelleQuoteProzent = 55.0)
         launch(seed)
-        scrollTo("Alles löschen")
-        compose.onNodeWithText("Alles löschen").performClick()
+        compose.menu("menu_settings")
+        compose.onNodeWithText("Alles löschen").performScrollTo().performClick()
         compose.onNodeWithText("Löschen").performClick()
 
         compose.waitUntil(5_000) {
@@ -218,6 +234,7 @@ class MainActivityUiTest {
     @Test
     fun closeMonth_movesTheMonthIntoTheHistory() {
         launch(seededState())
+        compose.openTab(TAB_ENTRIES)
         scrollTo("Monat abschließen")
         compose.onNodeWithText("Monat abschließen").performClick()
         // the month is only closed after confirming
@@ -230,6 +247,7 @@ class MainActivityUiTest {
         assertEquals(1, history.size)
         assertEquals("Oktober", history[0].monat)
         assertTrue(storedState().dailyRecords.isEmpty())
+        compose.openTab(TAB_REPORTS)
         scrollTo("Historie")
         compose.onNodeWithText("Historie").assertIsDisplayed()
     }
@@ -237,6 +255,7 @@ class MainActivityUiTest {
     @Test
     fun closeMonth_cancelKeepsTheMonthOpen() {
         launch(seededState())
+        compose.openTab(TAB_ENTRIES)
         scrollTo("Monat abschließen")
         compose.onNodeWithText("Monat abschließen").performClick()
         compose.onNodeWithText("Abbrechen").performClick()
@@ -316,19 +335,22 @@ class MainActivityUiTest {
     @Test
     fun languageToggle_switchesLabelsAndIsPersisted() {
         launch(seededState())
-        compose.onNodeWithText("EN").performClick()
-        compose.onNodeWithText("Remote Hours").assertIsDisplayed()
-        compose.onNodeWithText("DE").assertIsDisplayed()
+        compose.menu("menu_language")
+        compose.onNodeWithText("Remote Quota").assertIsDisplayed()
+        compose.onNodeWithText("Overview").assertIsDisplayed()
         assertEquals("en", storedState().language)
-
-        compose.onNodeWithText("DE").performClick()
-        compose.onNodeWithText("Remote-Stunden").assertIsDisplayed()
+        compose.onNodeWithTag("more_menu").performClick()
+        compose.onNodeWithText("Deutsch").assertIsDisplayed()
+        compose.onNodeWithText("Deutsch").performClick()
+        compose.onNodeWithText("Remote-Quote").assertIsDisplayed()
         assertEquals("de", storedState().language)
     }
 
     @Test
-    fun darkMode_togglePersistsAndStatCardsBecomeDark() {
-        launch(seededState())
+    fun darkMode_choiceInTheSettingsPersistsAndStatCardsBecomeDark() {
+        // explicitly light first: without a choice the app follows the system setting of the emulator
+        launch(seededState().copy(themeMode = "light"))
+        compose.openTab(TAB_REPORTS)
         fun statCardLuminance(): Double {
             val label = compose.onNodeWithText("Soll", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
@@ -341,28 +363,48 @@ class MainActivityUiTest {
             val b = p and 0xFF
             return (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
         }
+        fun choose(mode: String) {
+            compose.menu("menu_settings")
+            compose.onNodeWithTag("theme_$mode").performScrollTo().performClick()
+            compose.onAllNodesWithText("Speichern").onLast().performClick()   // closes the sheet
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("theme_$mode").fetchSemanticsNodes().isEmpty() }
+            compose.waitForIdle()
+        }
 
         compose.waitForIdle()
         assertTrue("light mode card should be light", statCardLuminance() > 0.7)
 
-        compose.onNodeWithText("☽").performClick()
-        compose.waitForIdle()
-        assertTrue(storedState().darkMode)
+        choose("dark")
+        assertEquals("dark", storedState().themeMode)
+        assertTrue("darkMode is still written for older versions", storedState().darkMode)
         assertTrue("dark mode card must not stay light (unreadable text)", statCardLuminance() < 0.4)
 
-        compose.onNodeWithText("☀").performClick()
-        compose.waitForIdle()
+        choose("light")
+        assertEquals("light", storedState().themeMode)
         assertFalse(storedState().darkMode)
+        assertTrue(statCardLuminance() > 0.7)
+
+        choose("system")
+        assertEquals("system", storedState().themeMode)
+    }
+
+    @Test
+    fun darkMode_ofAnOlderSavedStateIsKept() {
+        // saved by 1.2: no themeMode, darkMode = true
+        launch(seededState().copy(darkMode = true, themeMode = null))
+        compose.menu("menu_settings")
+        compose.onNodeWithTag("theme_dark").performScrollTo().assertIsSelected()
     }
 
     @Test
     fun settings_changingTargetHoursRecalculatesMaxRemote() {
         launch(seededState())
-        compose.onNodeWithContentDescription("Einstellungen").performClick()
+        compose.menu("menu_settings")
         compose.onNodeWithText("Soll-Stunden/Tag").performTextReplacement("7.5")
         compose.onAllNodesWithText("Speichern").onLast().performClick()
 
         // October 2025: 22 working days * 7.5 h = 165 h, 40 % -> 66.0 h
+        compose.openTab(TAB_REPORTS)
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("66,0h").fetchSemanticsNodes().isNotEmpty()
         }
@@ -374,7 +416,7 @@ class MainActivityUiTest {
     @Test
     fun settings_acceptsDecimalComma() {
         launch(seededState())
-        compose.onNodeWithContentDescription("Einstellungen").performClick()
+        compose.menu("menu_settings")
         compose.onNodeWithText("Soll-Stunden/Tag").performTextReplacement("7,5")
         compose.onAllNodesWithText("Speichern").onLast().performClick()
         compose.waitUntil(5_000) { storedState().sollStundenProTag == 7.5 }
@@ -383,7 +425,7 @@ class MainActivityUiTest {
     @Test
     fun settings_nonNumericInputShowsAnErrorAndSavesNothing() {
         launch(seededState())
-        compose.onNodeWithContentDescription("Einstellungen").performClick()
+        compose.menu("menu_settings")
         compose.onNodeWithText("Soll-Stunden/Tag").performTextReplacement("NaN")
         compose.onAllNodesWithText("Speichern").onLast().performClick()
         compose.onNodeWithText("Ungültige Zahl").assertIsDisplayed()
@@ -393,7 +435,7 @@ class MainActivityUiTest {
     @Test
     fun settings_rejectedValueKeepsTheOldSettings() {
         launch(seededState())
-        compose.onNodeWithContentDescription("Einstellungen").performClick()
+        compose.menu("menu_settings")
         compose.onNodeWithText("Soll-Stunden/Tag").performTextReplacement("15")
         compose.onAllNodesWithText("Speichern").onLast().performClick()
 
@@ -404,19 +446,32 @@ class MainActivityUiTest {
     // --- export buttons ------------------------------------------------------------------------------
 
     @Test
-    fun exportButtons_areVisibleOnOneLineEach() {
+    fun dataActionsLiveInTheOverflowMenuOnOneLineEach() {
         launch(seededState())
-        scrollTo("Wiederherstellen")
-        for (label in listOf("CSV exportieren", "PDF exportieren", "Backup erstellen", "Wiederherstellen", "PDF importieren")) {
-            compose.onAllNodesWithText(label).onFirst().assertIsDisplayed()
+        compose.onNodeWithTag("more_menu").performClick()
+        for (label in listOf("PDF importieren", "CSV exportieren", "PDF exportieren", "Backup erstellen", "Wiederherstellen", "Einstellungen", "Über die App")) {
+            compose.onNodeWithText(label).assertIsDisplayed()
         }
-        // regression: "Wiederherstellen" used to wrap into two lines (the button's minimum height hides that,
-        // so the text layout is checked instead)
+        // regression: "Wiederherstellen" used to wrap into two lines (checked on the text layout)
         val textNode = compose.onNodeWithText("Wiederherstellen", useUnmergedTree = true).fetchSemanticsNode()
         val layouts = mutableListOf<TextLayoutResult>()
         textNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
         assertTrue("no text layout available", layouts.isNotEmpty())
         assertEquals("label must stay on one line", 1, layouts[0].lineCount)
+    }
+
+    @Test
+    fun reportsTabExportsTheMonthOnOneLineEach() {
+        launch(seededState())
+        compose.openTab(TAB_REPORTS)
+        scrollTo("PDF exportieren")
+        for (label in listOf("CSV exportieren", "PDF exportieren")) {
+            compose.onNodeWithText(label).assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode()
+                .config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+            assertEquals("$label on one line", 1, layouts.single().lineCount)
+        }
     }
 
     // --- design review additions ---------------------------------------------------------------------
@@ -437,13 +492,19 @@ class MainActivityUiTest {
     fun onlyOneAddActionAndPdfImportLivesInTheExportCard() {
         launch(seededState())
         compose.onAllNodesWithContentDescription("Eintrag hinzufügen").assertCountEquals(1)
-        scrollTo("PDF importieren")
+        compose.openTab(TAB_ENTRIES)
+        compose.onAllNodesWithContentDescription("Eintrag hinzufügen").assertCountEquals(1)
+        // the add action is not offered on the trend and reports tabs
+        compose.openTab(TAB_REPORTS)
+        compose.onAllNodesWithContentDescription("Eintrag hinzufügen").assertCountEquals(0)
+        compose.onNodeWithTag("more_menu").performClick()
         compose.onNodeWithText("PDF importieren").assertIsDisplayed()
     }
 
     @Test
     fun editAndDeleteButtonsNameTheirEntryForScreenReaders() {
         launch(seededState())
+        compose.openTab(TAB_ENTRIES)
         compose.onNodeWithContentDescription("Eintrag 2025-10-06 bearbeiten").assertIsDisplayed()
         compose.onNodeWithContentDescription("Eintrag 2025-10-06 löschen").assertIsDisplayed()
     }
@@ -451,14 +512,17 @@ class MainActivityUiTest {
     @Test
     fun progressBarHasASpokenDescription() {
         launch(seededState())
+        compose.openTab(TAB_REPORTS)
         compose.onNodeWithContentDescription("8,00 von 70,40 Stunden").assertIsDisplayed()
     }
 
     @Test
     fun englishModeTranslatesQuotaAndUsesDecimalPoint() {
         launch(seededState())
-        compose.onNodeWithText("EN").performClick()
+        compose.menu("menu_language")
+        compose.openTab(TAB_REPORTS)
         compose.onNodeWithText("Quota", substring = true).assertIsDisplayed()
+        compose.openTab(TAB_ENTRIES)
         compose.onNodeWithText("Remote: 8.00h | Net: 8.00h").assertIsDisplayed()
     }
 }

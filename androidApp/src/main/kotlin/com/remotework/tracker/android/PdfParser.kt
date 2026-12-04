@@ -5,15 +5,22 @@ import android.net.Uri
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.remotework.tracker.CheckFinding
 import com.remotework.tracker.FlexBalance
 import com.remotework.tracker.ParsedWorkEntry
 import com.remotework.tracker.SapTimeStatementParser
+import com.remotework.tracker.StatementCheck
+import com.remotework.tracker.StatementDetails
 import java.io.InputStream
 
 data class PdfParseResult(
     val entries: List<ParsedWorkEntry>,
     val errors: List<String>,
-    val flexBalance: FlexBalance? = null
+    val flexBalance: FlexBalance? = null,
+    /** Days and messages of the statement for the statement check (null for other PDFs). */
+    val details: StatementDetails? = null,
+    /** What the statement check found (shown before importing, the import is never blocked). */
+    val findings: List<CheckFinding> = emptyList()
 )
 
 class PdfParser(private val context: Context) {
@@ -23,6 +30,8 @@ class PdfParser(private val context: Context) {
         val entries = mutableListOf<ParsedWorkEntry>()
         val errors = mutableListOf<String>()
         var flexBalance: FlexBalance? = null
+        var details: StatementDetails? = null
+        var findings: List<CheckFinding> = emptyList()
 
         try {
             PDFBoxResourceLoader.init(context)
@@ -36,6 +45,8 @@ class PdfParser(private val context: Context) {
 
                     // Try SAP TimeStatement format first
                     val sapEntries = SapTimeStatementParser.parse(text)
+                    details = SapTimeStatementParser.parseDetails(text)?.takeIf { it.days.isNotEmpty() }
+                    details?.let { d -> findings = StatementCheck.check(d, sapEntries.filter { it.datum.startsWith(d.monthKey + "-") }) }
                     if (sapEntries.isNotEmpty()) {
                         entries.addAll(sapEntries)
                     } else {
@@ -61,7 +72,7 @@ class PdfParser(private val context: Context) {
             errors.add("Keine Arbeitszeit-Einträge gefunden")
         }
 
-        return PdfParseResult(entries, errors, flexBalance)
+        return PdfParseResult(entries, errors, flexBalance, details, findings)
     }
 
     private fun parseWorkLine(line: String, defaultYear: String?): ParsedWorkEntry? {

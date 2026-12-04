@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
+import com.remotework.tracker.CheckFinding
+import com.remotework.tracker.CheckLevel
 import com.remotework.tracker.MonthData
 import com.remotework.tracker.WorkEntry
 import java.io.File
@@ -13,12 +15,14 @@ internal object ReportTexts {
     private val de = mapOf(
         "title" to "Monatsbericht", "soll" to "Soll-Stunden", "ist" to "Ist Arbeitszeit", "remote" to "Ist Remote",
         "max" to "Max Remote", "quota" to "Quote", "date" to "Datum", "start" to "Start", "end" to "Ende",
-        "pause" to "Pause", "remoteCol" to "Remote", "total" to "Gesamt", "file" to "Monatsbericht"
+        "pause" to "Pause", "remoteCol" to "Remote", "total" to "Gesamt", "file" to "Monatsbericht",
+        "openItems" to "Offene Punkte im Nachweis"
     )
     private val en = mapOf(
         "title" to "Monthly report", "soll" to "Target hours", "ist" to "Actual working time", "remote" to "Actual remote",
         "max" to "Max remote", "quota" to "Quota", "date" to "Date", "start" to "Start", "end" to "End",
-        "pause" to "Break", "remoteCol" to "Remote", "total" to "Total", "file" to "Monthly_report"
+        "pause" to "Break", "remoteCol" to "Remote", "total" to "Total", "file" to "Monthly_report",
+        "openItems" to "Open items in the statement"
     )
 
     fun text(key: String, lang: String): String = (if (lang == "en") en else de).getValue(key)
@@ -47,6 +51,17 @@ internal object ReportTexts {
         return if (lang == "en") "${p[2]}/${p[1]}/${p[0]}" else "${p[2]}.${p[1]}.${p[0]}"
     }
 
+    /**
+     * The section "Offene Punkte im Nachweis" / "Open items in the statement": heading and one line per finding not
+     * marked as checked ("25.11.2030: Gehen fehlt"); empty when nothing is open.
+     */
+    fun openItems(findings: List<CheckFinding>, lang: String): List<String> {
+        if (findings.isEmpty()) return emptyList()
+        return listOf(text("openItems", lang)) + findings.sortedBy { it.date }.map { f ->
+            (if (f.level == CheckLevel.RED) "! " else "? ") + "${date(f.date, lang)}: ${f.text(lang)}"
+        }
+    }
+
     fun fileName(monthData: MonthData, lang: String) =
         "${text("file", lang)}_${monthNameText(monthData.monat, lang)}_${monthData.jahr}.pdf"
 }
@@ -56,7 +71,9 @@ object ReportGenerator {
         context: Context,
         monthData: MonthData,
         entries: List<WorkEntry>,
-        lang: String = "de"
+        lang: String = "de",
+        /** Findings of the statement check not marked as checked: listed at the end as open items. */
+        openFindings: List<CheckFinding> = emptyList()
     ): File {
         val document = PdfDocument()
         try {
@@ -104,6 +121,22 @@ object ReportGenerator {
                 }
                 ReportTexts.row(entry, lang).forEachIndexed { i, cell -> canvas.drawText(cell, columns[i], yPos, textPaint) }
                 yPos += 16f
+            }
+
+            // open items of the statement check
+            val openItems = ReportTexts.openItems(openFindings, lang)
+            if (openItems.isNotEmpty()) {
+                yPos += 20f
+                openItems.forEachIndexed { i, line ->
+                    if (yPos > 790f) {
+                        document.finishPage(page)
+                        page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, document.pages.size + 1).create())
+                        canvas = page.canvas
+                        yPos = 50f
+                    }
+                    canvas.drawText(line, 40f, yPos, if (i == 0) headerPaint else textPaint)
+                    yPos += if (i == 0) 20f else 16f
+                }
             }
 
             document.finishPage(page)

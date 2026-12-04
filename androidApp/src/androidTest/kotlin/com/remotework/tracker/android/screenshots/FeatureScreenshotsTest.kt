@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -27,6 +28,13 @@ import com.remotework.tracker.FlexMonitor
 import com.remotework.tracker.LocalStorage
 import com.remotework.tracker.TrackerRepository
 import com.remotework.tracker.android.MainActivity
+import com.remotework.tracker.android.TAB_ENTRIES
+import com.remotework.tracker.android.TAB_OVERVIEW
+import com.remotework.tracker.android.TAB_REPORTS
+import com.remotework.tracker.android.TAB_TREND
+import com.remotework.tracker.android.isMainList
+import com.remotework.tracker.android.menu
+import com.remotework.tracker.android.openTab
 import com.remotework.tracker.android.t
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -84,7 +92,8 @@ class FeatureScreenshotsTest {
         shell("screencap -p $OUT_DIR/$name.png")
     }
 
-    private val list get() = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
+    /** The list of the tab on screen (the week strip of the overview is a second, horizontal list). */
+    private val list get() = compose.onNode(isMainList)
 
     /** Scrolls the main list so that the node matching [matcher] starts [marginDp] below the top of the list. */
     private fun alignTop(matcher: SemanticsMatcher, marginDp: Float = 8f) {
@@ -104,7 +113,8 @@ class FeatureScreenshotsTest {
 
     @Test
     fun featureScreenshots() {
-        val demo = DemoData.build(repository).copy(language = lang)   // the EN/DE setting of the app
+        // explicitly light (the app follows the system otherwise); the EN/DE setting of the app
+        val demo = DemoData.build(repository).copy(language = lang, themeMode = "light")
         val monitor = FlexMonitor.compute(demo)!!
         assertEquals(41.5, monitor.current, 1e-9)
         assertEquals(listOf("2030-11-25", "2030-11-26", "2030-11-27", "2030-11-28", "2030-11-29"), monitor.plan.days.map { it.datum })
@@ -112,24 +122,32 @@ class FeatureScreenshotsTest {
         assertEquals(FinalReport.Rating.GOOD, quarter3.rating)
         repository.saveState(demo)
         scenario = ActivityScenario.launch(MainActivity::class.java)
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Remote Work Tracker").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("tab_$TAB_OVERVIEW")).fetchSemanticsNodes().isNotEmpty() }
 
-        // 1. overview: remote hours left, progress, month and quarter
+        // 1. overview: week strip, flextime tile with sparkline, quota ring, open points, latest entries
         shot("overview")
 
-        // 2. the flextime monitor: red tile, notice to inform the supervisor
-        alignTop(hasTestTag("flex_monitor"))
+        // 2. the day list of the month with the findings, location badges and the edited import
+        compose.openTab(TAB_ENTRIES)
+        shot("days")
+
+        // 3. the flextime monitor: red tile, notice to inform the supervisor
+        compose.openTab(TAB_TREND)
         shot("monitor")
 
-        // 3. the plan for the rest of November, with the selector of one day open
+        // 4. the plan for the rest of November, with the selector of one day open
         alignTop(hasText(t("fmon_plan_title", lang).substringBefore("%"), substring = true), marginDp = 4f)
         compose.onNodeWithTag("fmon_plan_2030-11-27").performClick()
         shot("plan")
         compose.onNode(hasText(t("fmon_kind_work", lang)) and hasAnyAncestor(isPopup())).performClick()   // same choice: closes the menu
         compose.waitForIdle()
 
-        // 4. a new entry with the live preview (not saved)
-        toTop()
+        // 5. the flextime trend with the zones (proposals below)
+        alignTop(hasTestTag("flex_trend"))
+        shot("trend")
+
+        // 6. a new entry with the live preview (not saved)
+        compose.openTab(TAB_OVERVIEW)
         compose.onNodeWithContentDescription(t("add_entry", lang)).performClick()
         compose.onNodeWithText(t("date_label", lang)).performTextReplacement("2030-11-25")
         compose.onNodeWithText(t("start_label", lang)).performTextReplacement("08:00")
@@ -142,28 +160,19 @@ class FeatureScreenshotsTest {
         compose.onNodeWithText(t("cancel", lang)).performClick()
         compose.waitForIdle()
 
-        // 5. the statement import preview of the fictional PDF
-        list.performScrollToNode(hasText(t("pdf_import", lang)))
-        compose.onNodeWithText(t("pdf_import", lang)).performClick()
+        // 7. the statement import preview of the fictional PDF (from the overflow menu)
+        compose.menu("menu_pdf_import")
         pickDocument(STATEMENT_NAME)
         compose.waitUntil(20_000) { compose.onAllNodesWithText(t("entries_found", lang), substring = true).fetchSemanticsNodes().isNotEmpty() }
         shot("import")
         compose.onNodeWithText(t("cancel", lang)).performClick()
         compose.waitForIdle()
 
-        // 6. the flextime trend with the zones and the proposals
-        toTop()
-        compose.onNodeWithText(t("flex_title", lang)).performScrollTo().performClick()
-        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("flex_scroll")).fetchSemanticsNodes().isNotEmpty() }
-        shot("trend")
-        compose.onNodeWithText(t("close", lang)).performClick()
-        compose.waitForIdle()
+        // 8. the reports tab: month, remote hours, export, history
+        compose.openTab(TAB_REPORTS)
+        shot("reports")
 
-        // 7. the day list with location badges and the edited import
-        alignTop(hasText("${t("entries", lang)} (November 2030)"))
-        shot("days")
-
-        // 8. the quarterly final report (Q3 2030 complete)
+        // 9. the quarterly final report (Q3 2030 complete)
         list.performScrollToNode(hasText(t("final_report", lang)))
         compose.onNodeWithText(t("final_report", lang)).performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Q3/2030", substring = true).fetchSemanticsNodes().isNotEmpty() }
@@ -176,9 +185,19 @@ class FeatureScreenshotsTest {
         compose.onNodeWithText(t("close", lang)).performClick()
         compose.waitForIdle()
 
-        // 1 again in dark mode
-        toTop()
-        compose.onNodeWithContentDescription(t("dark_mode", lang)).performClick()
+        // 10. about the app (overflow menu)
+        compose.menu("menu_about")
+        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("about_qr")).fetchSemanticsNodes().isNotEmpty() }
+        shot("about")
+        compose.onNodeWithText(t("close", lang)).performClick()
+        compose.waitForIdle()
+
+        // 1 again in dark mode (chosen in the settings)
+        compose.openTab(TAB_OVERVIEW)
+        compose.menu("menu_settings")
+        compose.onNodeWithTag("theme_dark").performScrollTo().performClick()
+        compose.onAllNodesWithText(t("save", lang)).onLast().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("theme_dark")).fetchSemanticsNodes().isEmpty() }
         toTop()
         shot("overviewDark")
     }
@@ -232,12 +251,14 @@ class FeatureScreenshotsTest {
         val NAMES_DE = mapOf(
             "overview" to "01-uebersicht", "overviewDark" to "01-uebersicht-dunkel", "monitor" to "02-gleitzeit-ueberwachung",
             "plan" to "03-plan", "entry" to "04-neuer-eintrag", "import" to "05-zeitnachweis-import",
-            "trend" to "06-gleitzeit-verlauf", "days" to "07-tageshistorie", "report" to "08-quartalsbericht"
+            "trend" to "06-gleitzeit-verlauf", "days" to "07-eintraege", "reports" to "08-berichte",
+            "report" to "09-quartalsbericht", "about" to "10-ueber-die-app"
         )
         val NAMES_EN = mapOf(
             "overview" to "01-overview", "overviewDark" to "01-overview-dark", "monitor" to "02-flextime-monitor",
             "plan" to "03-plan", "entry" to "04-new-entry", "import" to "05-statement-import",
-            "trend" to "06-flextime-trend", "days" to "07-day-history", "report" to "08-quarter-report"
+            "trend" to "06-flextime-trend", "days" to "07-entries", "reports" to "08-reports",
+            "report" to "09-quarter-report", "about" to "10-about"
         )
         const val STATEMENT_NAME = "Zeitnachweis_20301101_20301130.pdf"
     }

@@ -1,6 +1,10 @@
 package com.remotework.tracker.android.screenshots
 
 import com.remotework.tracker.BavarianHolidays
+import com.remotework.tracker.CheckFinding
+import com.remotework.tracker.CheckLevel
+import com.remotework.tracker.MonthCheck
+import com.remotework.tracker.StatementCheck
 import com.remotework.tracker.FlexBalance
 import com.remotework.tracker.MonthData
 import com.remotework.tracker.ParsedWorkEntry
@@ -22,6 +26,7 @@ import java.time.YearMonth
  *  - November 2030: the statement up to the key date Friday 22.11.2030 (37.00 + 4.50 = 41.50 h); nine days
  *    08:00-17:00 (8.50 h), six days 08:00-16:30 (8.00 h). The import of Thursday 21.11. was edited by hand (same
  *    times), so it shows "PDF Import · bearbeitet" and changes nothing.
+ *  - Two findings of the statement check for November (red 19.11. "only morning", yellow 21.11. "break of 2.0 h").
  * "Today" is Monday 25.11.2030 (the emulator clock is set by tools/screenshots/android_feature_screenshots.sh).
  */
 object DemoData {
@@ -77,6 +82,16 @@ object DemoData {
         val edited = state.dailyRecords.getValue(EDITED_DAY).single()
         state = repository.updateEntry(state, edited.id, EDITED_DAY, edited.startTime, edited.endTime, edited.pauseMinutes, null, WorkLocations.of(edited))
             .state ?: error("demo edit failed")
+        // two invented findings of the statement check for the "Offene Punkte" of the overview (red 19.11., yellow 21.11.)
+        state = state.copy(
+            statementChecks = state.statementChecks + ("$YEAR-11" to MonthCheck(
+                keyDate = KEY_DATE.toString(),
+                findings = listOf(
+                    CheckFinding("$YEAR-11-19", CheckLevel.RED, StatementCheck.ONLY_MORNING, "nur Vormittag gebucht", "only morning booked"),
+                    CheckFinding("$YEAR-11-21", CheckLevel.YELLOW, StatementCheck.LONG_GAP, "Unterbrechung von 2,0 h – prüfen", "break of 2.0 h – check")
+                )
+            ))
+        )
         return repository.switchToMonth(state, YEAR, 11)
     }
 }

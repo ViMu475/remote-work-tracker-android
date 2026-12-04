@@ -19,7 +19,11 @@ internal data class Palette(
     val successContainer: Long, val onSuccessContainer: Long,
     val warning: Long, val onWarning: Long,
     val warningContainer: Long, val onWarningContainer: Long,
-    val info: Long, val onInfo: Long
+    val info: Long, val onInfo: Long,
+    /** Background of a list row / open point with a yellow or red finding (1.3.0). */
+    val warnRow: Long, val errRow: Long,
+    /** Day dots of the week strip: remote and office days (1.3.0). */
+    val remoteDot: Long, val officeDot: Long
 )
 
 internal object DesignTokens {
@@ -37,7 +41,9 @@ internal object DesignTokens {
         successContainer = 0xFFDCFCE7, onSuccessContainer = 0xFF14532D,
         warning = 0xFFB45309, onWarning = 0xFFFFFFFF,
         warningContainer = 0xFFFEF9C3, onWarningContainer = 0xFF713F12,
-        info = 0xFF1D4ED8, onInfo = 0xFFFFFFFF
+        info = 0xFF1D4ED8, onInfo = 0xFFFFFFFF,
+        warnRow = 0xFFFFFBEB, errRow = 0xFFFEF2F2,
+        remoteDot = 0xFF4F46E5, officeDot = 0xFF64748B
     )
 
     val dark = Palette(
@@ -54,7 +60,9 @@ internal object DesignTokens {
         successContainer = 0xFF14391F, onSuccessContainer = 0xFF86EFAC,
         warning = 0xFFFBBF24, onWarning = 0xFF1F1300,
         warningContainer = 0xFF3D3410, onWarningContainer = 0xFFFDE68A,
-        info = 0xFF93C5FD, onInfo = 0xFF0B1B4D
+        info = 0xFF93C5FD, onInfo = 0xFF0B1B4D,
+        warnRow = 0xFF2A2614, errRow = 0xFF2E1A1E,
+        remoteDot = 0xFFA5B4FC, officeDot = 0xFF94A3B8
     )
 
     /** Pairs (name, foreground, background) that carry normal-size text: need >= 4.5:1. */
@@ -80,7 +88,13 @@ internal object DesignTokens {
         Triple("success/surface", p.success, p.surface),
         Triple("warning/surface", p.warning, p.surface),
         Triple("error/surface", p.error, p.surface),
-        Triple("primary/surface", p.primary, p.surface)
+        Triple("primary/surface", p.primary, p.surface),
+        Triple("onSurface/warnRow", p.onSurface, p.warnRow),
+        Triple("onSurface/errRow", p.onSurface, p.errRow),
+        Triple("onCardMuted/warnRow", p.onCardMuted, p.warnRow),
+        Triple("onCardMuted/errRow", p.onCardMuted, p.errRow),
+        Triple("onErrorContainer/errRow", p.onErrorContainer, p.errRow),
+        Triple("onWarningContainer/warnRow", p.onWarningContainer, p.warnRow)
     )
 
     /** Graphics and large text (progress bar, outlines, icons): need >= 3:1. */
@@ -91,7 +105,13 @@ internal object DesignTokens {
         Triple("outline/background", p.outline, p.background),
         Triple("primary icon/card", p.primary, p.card),
         Triple("error icon/card", p.error, p.card),
-        Triple("info icon/card", p.info, p.card)
+        Triple("info icon/card", p.info, p.card),
+        Triple("remote dot/card", p.remoteDot, p.card),
+        Triple("office dot/card", p.officeDot, p.card),
+        Triple("error dot/errorContainer", p.error, p.errorContainer),
+        Triple("warning dot/warningContainer", p.warning, p.warningContainer),
+        Triple("error icon/errRow", p.error, p.errRow),
+        Triple("warning icon/warnRow", p.warning, p.warnRow)
     )
 
     fun luminance(argb: Long): Double {

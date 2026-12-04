@@ -12,7 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,7 +28,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -99,7 +102,6 @@ internal val translations = mapOf(
         "confirm_close" to "Monat wirklich abschließen?",
         "pdf_import" to "PDF importieren",
         "remote_hours" to "Remote-Stunden",
-        "available_months" to "Verfügbare Monate",
         "entry_saved" to "Eintrag gespeichert",
         "entry_deleted" to "Eintrag gelöscht",
         "all_deleted" to "Alles gelöscht",
@@ -129,7 +131,7 @@ internal val translations = mapOf(
         "backup_success" to "Backup erstellt",
         "restore_success" to "Daten wiederhergestellt",
         "restore_error" to "Fehler beim Wiederherstellen",
-        "export_import" to "Export / Import",
+        "export_import" to "Monat exportieren",
         "net_hours" to "Netto",
         "invalid_number" to "Ungültige Zahl",
         "export_error" to "Export fehlgeschlagen",
@@ -275,7 +277,55 @@ internal val translations = mapOf(
         "fmon_negative" to "Dein Saldo liegt mit %1\$s unter −40 h (gelb). Prüfe fehlende Buchungen (vergessenes Stempeln, Urlaub, Gleittage).",
         "fmon_negative_red" to "Dein Saldo liegt mit %1\$s unter −60 h (rot). Prüfe fehlende Buchungen (vergessenes Stempeln, Urlaub, Gleittage).",
         "fmon_negative_need" to "Um am Monatsende über −40 h zu liegen, fehlen %1\$s h, also %2\$s h pro offenem Arbeitstag mehr.",
-        "fmon_negative_unreachable" to "Bis zum Monatsende kommst du nicht mehr über −40 h (es fehlen %1\$s h)."
+        "fmon_negative_unreachable" to "Bis zum Monatsende kommst du nicht mehr über −40 h (es fehlen %1\$s h).",
+        "check_days_incomplete" to "%1\$s Tage unvollständig",
+        "check_day_incomplete" to "1 Tag unvollständig",
+        "check_notes" to "Hinweise zum Nachweis",
+        "check_ack" to "Geprüft",
+        "check_acked" to "Geprüft ✓",
+        "check_no_entry" to "Kein Eintrag",
+        "check_monitor" to "Nachweis unvollständig: %1\$s Tage – Gleitzeit kann abweichen",
+        "check_monitor_one" to "Nachweis unvollständig: 1 Tag – Gleitzeit kann abweichen",
+        "about" to "Über die App",
+        "about_version" to "Version %1\$s",
+        "about_author" to "Autor: %1\$s",
+        "about_license" to "Lizenz: %1\$s",
+        "about_project" to "Projekt",
+        "about_privacy" to "Datenschutzerklärung",
+        "about_contact" to "Kontakt",
+        "about_share" to "Teilen",
+        "about_qr" to "QR-Code zum Projekt auf GitHub",
+        "about_open_error" to "Keine App zum Öffnen gefunden",
+        "nav_overview" to "Übersicht",
+        "nav_trend" to "Verlauf",
+        "nav_reports" to "Berichte",
+        "more_options" to "Weitere Optionen",
+        "prev_month" to "Vorheriger Monat",
+        "next_month" to "Nächster Monat",
+        "light_ok" to "Grün · im Rahmen",
+        "light_yellow_pos" to "Gelb · knapp",
+        "light_red_pos" to "Rot · über der Grenze",
+        "light_yellow_neg" to "Gelb · im Minus",
+        "light_red_neg" to "Rot · stark im Minus",
+        "quota_over" to "Rot · überschritten",
+        "quota_target" to "Ziel max.",
+        "stat_ist" to "Ist",
+        "stat_room" to "Spielraum",
+        "open_points" to "Offene Punkte",
+        "open_none" to "Keine offenen Punkte in diesem Monat.",
+        "recent_entries" to "Letzte Einträge",
+        "show_all" to "Alle",
+        "show_all_desc" to "Alle %s anzeigen",
+        "dot_red" to "unvollständig",
+        "dot_yellow" to "prüfen",
+        "dot_future" to "noch offen",
+        "today" to "heute",
+        "ring_desc" to "Remote-Quote %1\$s %% von höchstens %2\$s %%, noch %3\$s h frei, %4\$s",
+        "spark_desc" to "Gleitzeit-Verlauf mit %1\$d Werten: Tiefstand %2\$s h, Höchststand %3\$s h, heute %4\$s h",
+        "flex_no_statement" to "Noch kein Zeitnachweis geladen",
+        "theme" to "Darstellung",
+        "theme_system" to "Wie das System",
+        "theme_light" to "Hell"
     ),
     "en" to mapOf(
         "add_entry" to "Add Entry",
@@ -313,7 +363,6 @@ internal val translations = mapOf(
         "confirm_close" to "Really close this month?",
         "pdf_import" to "Import PDF",
         "remote_hours" to "Remote Hours",
-        "available_months" to "Available Months",
         "entry_saved" to "Entry saved",
         "entry_deleted" to "Entry deleted",
         "all_deleted" to "All deleted",
@@ -343,7 +392,7 @@ internal val translations = mapOf(
         "backup_success" to "Backup created",
         "restore_success" to "Data restored",
         "restore_error" to "Error restoring data",
-        "export_import" to "Export / Import",
+        "export_import" to "Export month",
         "net_hours" to "Net",
         "invalid_number" to "Invalid number",
         "export_error" to "Export failed",
@@ -489,7 +538,55 @@ internal val translations = mapOf(
         "fmon_negative" to "Your balance of %1\$s is below −40 h (yellow). Check for missing bookings (forgotten clock-in, leave, flextime days).",
         "fmon_negative_red" to "Your balance of %1\$s is below −60 h (red). Check for missing bookings (forgotten clock-in, leave, flextime days).",
         "fmon_negative_need" to "To be above −40 h at the end of the month you need %1\$s h more, %2\$s h more per open working day.",
-        "fmon_negative_unreachable" to "You can no longer get above −40 h by the end of the month (%1\$s h missing)."
+        "fmon_negative_unreachable" to "You can no longer get above −40 h by the end of the month (%1\$s h missing).",
+        "check_days_incomplete" to "%1\$s days incomplete",
+        "check_day_incomplete" to "1 day incomplete",
+        "check_notes" to "Notes on the statement",
+        "check_ack" to "Checked",
+        "check_acked" to "Checked ✓",
+        "check_no_entry" to "No entry",
+        "check_monitor" to "Statement incomplete: %1\$s days – flextime may differ",
+        "check_monitor_one" to "Statement incomplete: 1 day – flextime may differ",
+        "about" to "About the app",
+        "about_version" to "Version %1\$s",
+        "about_author" to "Author: %1\$s",
+        "about_license" to "License: %1\$s",
+        "about_project" to "Project",
+        "about_privacy" to "Privacy policy",
+        "about_contact" to "Contact",
+        "about_share" to "Share",
+        "about_qr" to "QR code of the project on GitHub",
+        "about_open_error" to "No app found to open this",
+        "nav_overview" to "Overview",
+        "nav_trend" to "Trend",
+        "nav_reports" to "Reports",
+        "more_options" to "More options",
+        "prev_month" to "Previous month",
+        "next_month" to "Next month",
+        "light_ok" to "Green · on track",
+        "light_yellow_pos" to "Yellow · close",
+        "light_red_pos" to "Red · above the limit",
+        "light_yellow_neg" to "Yellow · in deficit",
+        "light_red_neg" to "Red · deep deficit",
+        "quota_over" to "Red · exceeded",
+        "quota_target" to "Target max.",
+        "stat_ist" to "Worked",
+        "stat_room" to "Room left",
+        "open_points" to "Open points",
+        "open_none" to "No open points this month.",
+        "recent_entries" to "Recent entries",
+        "show_all" to "All",
+        "show_all_desc" to "Show all %s",
+        "dot_red" to "incomplete",
+        "dot_yellow" to "check",
+        "dot_future" to "still open",
+        "today" to "today",
+        "ring_desc" to "Remote quota %1\$s %% of at most %2\$s %%, %3\$s h left, %4\$s",
+        "spark_desc" to "Flextime trend with %1\$d values: lowest %2\$s h, highest %3\$s h, today %4\$s h",
+        "flex_no_statement" to "No time statement loaded yet",
+        "theme" to "Appearance",
+        "theme_system" to "Like the system",
+        "theme_light" to "Light"
     )
 )
 
@@ -497,6 +594,15 @@ internal fun t(key: String, lang: String): String = translations[lang]?.get(key)
 
 /** Content column width on wide screens (landscape, tablets). */
 private val MaxContentWidth = 640.dp
+
+/** The four destinations of the bottom navigation. */
+internal const val TAB_OVERVIEW = "overview"
+internal const val TAB_ENTRIES = "entries"
+internal const val TAB_TREND = "trend"
+internal const val TAB_REPORTS = "reports"
+
+/** Open points and entries shown on the overview (the rest under "Einträge"). */
+private const val OVERVIEW_ROWS = 3
 
 class MainActivity : ComponentActivity() {
 
@@ -511,13 +617,13 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val state = remember { mutableStateOf(repository.loadState()) }
-            val dark = state.value.darkMode
-            // The app bar is the brand colour (dark indigo in light mode, light indigo in dark mode):
-            // status bar icons must contrast with it; the navigation bar is transparent over the page.
+            // light/dark follows the system unless the user chose one (older data: darkMode = true stays dark)
+            val dark = ThemeModes.isDark(state.value.themeMode, state.value.darkMode, isSystemInDarkTheme())
+            // the app bar sits on the page background: dark icons in light mode, light icons in dark mode
             DisposableEffect(dark) {
                 val transparent = AndroidColor.TRANSPARENT
                 enableEdgeToEdge(
-                    statusBarStyle = if (dark) SystemBarStyle.light(transparent, transparent) else SystemBarStyle.dark(transparent),
+                    statusBarStyle = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent),
                     navigationBarStyle = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent)
                 )
                 onDispose { }
@@ -550,22 +656,6 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier, color: Col
     )
 }
 
-/** Toggle with Switch role and a spoken state (real DarkMode icons are not in the bundled icon set). */
-@Composable
-private fun TopBarToggle(checked: Boolean, label: String, lang: String, onChange: (Boolean) -> Unit, content: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
-            .semantics {
-                contentDescription = label
-                stateDescription = if (checked) t("switch_on", lang) else t("switch_off", lang)
-            },
-        contentAlignment = Alignment.Center
-    ) { content() }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerState>) {
@@ -578,10 +668,13 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var showClearConfirm by rememberSaveable { mutableStateOf(false) }
     var showFinalReport by rememberSaveable { mutableStateOf(false) }
-    var showFlexDialog by rememberSaveable { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(TAB_OVERVIEW) }
+    var newEntryDate by rememberSaveable { mutableStateOf<String?>(null) }
     var showCloseConfirm by rememberSaveable { mutableStateOf(false) }
     var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
+    var showAbout by rememberSaveable { mutableStateOf(false) }
     var editingEntryId by rememberSaveable { mutableStateOf<String?>(null) }
     var editDatum by rememberSaveable { mutableStateOf("") }
     var editStart by rememberSaveable { mutableStateOf("") }
@@ -608,6 +701,17 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
     val currentMonthEntries = remember(state.dailyRecords, state.aktuellesJahr, currentMonthNum) {
         repository.getEntriesForMonth(state, state.aktuellesJahr, currentMonthNum).sortedByDescending { it.datum }
     }
+    // the statement check of the month on screen: entries plus flagged days without entries
+    val monthCheckKey = "${state.aktuellesJahr}-${currentMonthNum.toString().padStart(2, '0')}"
+    val acknowledged = state.statementChecks[monthCheckKey]?.acknowledged ?: emptySet()
+    val dayRows = remember(currentMonthEntries, state.statementChecks, monthCheckKey) {
+        dayListRows(currentMonthEntries, monthFindings(state, state.aktuellesJahr, currentMonthNum))
+    }
+
+    fun acknowledge(f: CheckFinding, on: Boolean) {
+        state = if (on) repository.acknowledgeFinding(state, f.date, f.code) else repository.unacknowledgeFinding(state, f.date, f.code)
+        repository.saveState(state)
+    }
 
     fun switchToMonthOf(datum: String, from: TrackerState): TrackerState {
         val year = datum.substring(0, 4).toIntOrNull() ?: return from
@@ -615,8 +719,9 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
         return repository.switchToMonth(from, year, month)
     }
 
-    fun openNewEntryDialog() {
+    fun openNewEntryDialog(date: String? = null) {
         editingEntryId = null
+        newEntryDate = date
         showAddDialog = true
     }
 
@@ -653,7 +758,7 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
                 val result = withContext(Dispatchers.IO) { pdfParser.parsePdf(uri) }
                 busy = false
                 pdfParseResult = result
-                if (result.entries.isNotEmpty()) {
+                if (result.entries.isNotEmpty() || result.findings.isNotEmpty()) {
                     showPdfResultDialog = true
                 } else {
                     message = result.errors.firstOrNull() ?: t("no_entries_found", lang)
@@ -697,289 +802,348 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
         }
     }
 
+    fun exportCsv() {
+        val snapshot = state
+        shareFile(
+            buildFile = {
+                val monthNum = MonthNames.getMonthNumber(snapshot.aktuellerMonat)
+                val csv = repository.generateCsv(snapshot, snapshot.aktuellesJahr, monthNum)
+                newExportFile(context, "Export_${snapshot.aktuellerMonat}_${snapshot.aktuellesJahr}.csv")
+                    .also { it.writeText(csv) }
+            },
+            mime = "text/csv",
+            chooserTitle = t("csv_export", lang)
+        )
+    }
+
+    fun exportPdf() {
+        val snapshot = state
+        shareFile(
+            buildFile = {
+                val monthNum = MonthNames.getMonthNumber(snapshot.aktuellerMonat)
+                val entries = repository.getEntriesForMonth(snapshot, snapshot.aktuellesJahr, monthNum)
+                val open = repository.openFindings(snapshot, snapshot.aktuellesJahr, monthNum)
+                ReportGenerator.generateMonthlyPdf(context, snapshot.currentMonthData, entries, snapshot.language, open)
+            },
+            mime = "application/pdf",
+            chooserTitle = t("pdf_report", lang)
+        )
+    }
+
+    fun backup() {
+        val snapshot = state
+        shareFile(
+            buildFile = {
+                newExportFile(context, "Backup_${snapshot.aktuellerMonat}_${snapshot.aktuellesJahr}.json")
+                    .also { it.writeText(repository.serializeState(snapshot)) }
+            },
+            mime = "application/json",
+            chooserTitle = t("backup", lang),
+            successMessage = t("backup_success", lang)
+        )
+    }
+
+    fun startEdit(entry: WorkEntry) {
+        editingEntryId = entry.id
+        editDatum = entry.datum
+        editStart = entry.startTime
+        editEnd = entry.endTime
+        editPause = minutesText(entry.pauseMinutes)
+        editLocation = WorkLocations.of(entry)
+        editRemote = if (editLocation == WorkLocations.MIXED) entry.remoteStundenHeute.toString() else ""
+        showAddDialog = true
+    }
+
+    fun showMonth(year: Int, month: Int) {
+        state = repository.switchToMonth(state, year, month)
+        repository.saveState(state)
+    }
+
+    val today = remember { LocalDate.now() }
+    val current = state.aktuellesJahr to currentMonthNum
+    val (firstMonth, lastMonth) = monthBounds(availableMonths, today, current)
+    val wide = largeFont()
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        "Remote Work Tracker",
-                        style = MaterialTheme.typography.titleLarge,
+                        "${monthNameText(state.aktuellerMonat, lang)} ${state.aktuellesJahr}",
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("month_title").semantics { heading() }
                     )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground,
+                    actionIconContentColor = MaterialTheme.colorScheme.onBackground
                 ),
                 actions = {
-                    // Language toggle
                     IconButton(
-                        modifier = Modifier.semantics {
-                            contentDescription = t("language", lang)
-                            stateDescription = if (state.language == "de") "Deutsch" else "English"
-                        },
-                        onClick = {
-                            val newLang = if (state.language == "de") "en" else "de"
-                            state = state.copy(language = newLang)
-                            repository.saveState(state)
-                        }
+                        onClick = { shiftMonth(current.first, current.second, -1).let { showMonth(it.first, it.second) } },
+                        enabled = monthLess(firstMonth, current)
                     ) {
-                        Text(
-                            if (state.language == "de") "EN" else "DE",
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Icon(Icons.Default.KeyboardArrowLeft, contentDescription = t("prev_month", lang))
                     }
-                    // Dark mode toggle
-                    TopBarToggle(
-                        checked = state.darkMode,
-                        label = t("dark_mode", lang),
-                        lang = lang,
-                        onChange = {
-                            state = state.copy(darkMode = it)
-                            repository.saveState(state)
-                        }
+                    IconButton(
+                        onClick = { shiftMonth(current.first, current.second, 1).let { showMonth(it.first, it.second) } },
+                        enabled = monthLess(current, lastMonth)
                     ) {
-                        Text(
-                            if (state.darkMode) "☀" else "☽",
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            style = MaterialTheme.typography.titleLarge
-                        )
+                        Icon(Icons.Default.KeyboardArrowRight, contentDescription = t("next_month", lang))
                     }
-                    // Settings
-                    IconButton(onClick = { showSettingsSheet = true }) {
-                        Icon(Icons.Default.Settings, contentDescription = t("settings", lang))
+                    Box {
+                        IconButton(onClick = { showMenu = true }, modifier = Modifier.testTag("more_menu")) {
+                            Icon(Icons.Default.MoreVert, contentDescription = t("more_options", lang))
+                        }
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            @Composable
+                            fun Item(label: String, tag: String, description: String? = null, onClick: () -> Unit) {
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    onClick = { showMenu = false; onClick() },
+                                    modifier = Modifier.testTag(tag).let { m ->
+                                        if (description != null) m.semantics { contentDescription = description } else m
+                                    }
+                                )
+                            }
+                            Item(t("pdf_import", lang), "menu_pdf_import") { pdfLauncher.launch(arrayOf("application/pdf")) }
+                            Item(t("csv_export", lang), "menu_csv") { exportCsv() }
+                            Item(t("pdf_report", lang), "menu_pdf_report") { exportPdf() }
+                            Item(t("backup", lang), "menu_backup") { backup() }
+                            Item(t("restore", lang), "menu_restore") { restoreLauncher.launch(arrayOf("application/json")) }
+                            Divider()
+                            Item(t("settings", lang), "menu_settings") { showSettingsSheet = true }
+                            Item(
+                                if (lang == "de") "English" else "Deutsch", "menu_language",
+                                description = t("language", lang) + ": " + if (lang == "de") "English" else "Deutsch"
+                            ) {
+                                state = state.copy(language = if (state.language == "de") "en" else "de")
+                                repository.saveState(state)
+                            }
+                            Item(t("about", lang), "menu_about") { showAbout = true }
+                        }
                     }
                 }
             )
         },
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
+                @Composable
+                fun RowScope.Tab(key: String, label: String, icon: ImageVector) {
+                    NavigationBarItem(
+                        selected = tab == key,
+                        onClick = { tab = key },
+                        icon = { Icon(icon, contentDescription = null) },
+                        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.testTag("tab_$key")
+                    )
+                }
+                Tab(TAB_OVERVIEW, t("nav_overview", lang), AppIcons.Dashboard)
+                Tab(TAB_ENTRIES, t("entries", lang), AppIcons.Entries)
+                Tab(TAB_TREND, t("nav_trend", lang), AppIcons.BarChart)
+                Tab(TAB_REPORTS, t("nav_reports", lang), AppIcons.Description)
+            }
+        },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { openNewEntryDialog() },
-                modifier = Modifier.semantics { contentDescription = t("add_entry", lang) },
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text(t("add_entry", lang)) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            )
+            if (tab == TAB_OVERVIEW || tab == TAB_ENTRIES) {
+                ExtendedFloatingActionButton(
+                    onClick = { openNewEntryDialog() },
+                    modifier = Modifier.semantics { contentDescription = t("add_entry", lang) },
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text(t("add_entry", lang)) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            }
         }
     ) { padding ->
         Box(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentAlignment = Alignment.TopCenter
         ) {
+        Column(Modifier.widthIn(max = MaxContentWidth).fillMaxSize()) {
+        if (tab == TAB_OVERVIEW) {
+            // week strip with a dot per day: fixed below the app bar (outside the list, so it never shows old dots)
+            val strip = remember(currentMonthEntries, state.statementChecks, monthCheckKey, lang, today) {
+                weekStripDays(
+                    state.aktuellesJahr, currentMonthNum, today, currentMonthEntries,
+                    monthFindings(state, state.aktuellesJahr, currentMonthNum), acknowledged, lang
+                )
+            }
+            key(monthCheckKey) {
+                Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) {
+                    WeekStrip(strip, today, lang) { day ->
+                        val first = currentMonthEntries.filter { it.datum == day.date }.minByOrNull { it.startTime }
+                        if (first != null) startEdit(first) else openNewEntryDialog(day.date)
+                    }
+                }
+            }
+        }
+        // one list per tab (own scroll position, no items of the previous tab left over)
+        key(tab) {
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = MaxContentWidth)
-                .fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+                .fillMaxWidth()
+                .weight(1f)
+                .testTag("screen_$tab"),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (busy) {
                 item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
             }
 
-            // Month Selector (if multiple months available)
-            if (availableMonths.size > 1) {
-                item {
-                    MonthSelectorRow(
-                        months = availableMonths,
-                        currentYear = state.aktuellesJahr,
-                        currentMonthNum = MonthNames.getMonthNumber(state.aktuellerMonat),
-                        onMonthSelected = { year, monthNum ->
-                            state = repository.switchToMonth(state, year, monthNum)
-                            repository.saveState(state)
-                        },
-                        lang = lang
-                    )
-                }
-            }
-
-            // Month Overview
-            item {
-                MonthOverviewCard(state.currentMonthData, monthNameText(state.aktuellerMonat, lang), state.aktuellesJahr, state.currentQuartal, lang)
-            }
-
-            // Remote Hours Progress
-            item {
-                RemoteProgressCard(state.currentMonthData, lang)
-            }
-
-            // Quick Stats
-            item {
-                QuickStatsRow(state.currentMonthData, lang)
-                FlexBalanceLine(state.gleitzeitSaldo, lang)
-                if (Flextime.series(state).isNotEmpty()) {
-                    OutlinedButton(
-                        onClick = { showFlexDialog = true },
-                        modifier = Modifier.padding(top = 8.dp).heightIn(min = ButtonMinHeight)
-                    ) {
-                        Text(t("flex_title", lang), maxLines = 1)
+            when (tab) {
+                TAB_OVERVIEW -> {
+                    // the two big tiles
+                    item {
+                        val trend = remember(state) { flexTrendValues(Flextime.series(state), monitor?.current) }
+                        if (wide) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                FlexTile(monitor, trend, lang, Modifier.fillMaxWidth()) { tab = TAB_TREND }
+                                QuotaTile(state.currentMonthData, lang, Modifier.fillMaxWidth()) { tab = TAB_REPORTS }
+                            }
+                        } else {
+                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                FlexTile(monitor, trend, lang, Modifier.weight(1f).fillMaxHeight()) { tab = TAB_TREND }
+                                QuotaTile(state.currentMonthData, lang, Modifier.weight(1f).fillMaxHeight()) { tab = TAB_REPORTS }
+                            }
+                        }
+                    }
+                    item { DashboardStats(state.currentMonthData, lang, wide) }
+                    // open points of the statement check
+                    val open = monthFindings(state, state.aktuellesJahr, currentMonthNum)
+                        .filter { it.key !in acknowledged }
+                        .sortedWith(compareBy({ it.level != CheckLevel.RED }, { it.date }))
+                    item {
+                        SectionHeader(
+                            "${t("open_points", lang)} · ${open.size}", lang,
+                            onAll = if (open.size > OVERVIEW_ROWS) ({ tab = TAB_ENTRIES }) else null,
+                            allDescription = t("show_all_desc", lang).format(t("open_points", lang))
+                        )
+                        if (open.isEmpty()) {
+                            Text(
+                                t("open_none", lang), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                    }
+                    items(open.take(OVERVIEW_ROWS), key = { "open_${it.key}" }) { f -> OpenPointCard(f, lang, ::acknowledge) }
+                    // latest entries
+                    item {
+                        SectionHeader(
+                            t("recent_entries", lang), lang,
+                            onAll = { tab = TAB_ENTRIES },
+                            allDescription = t("show_all_desc", lang).format(t("entries", lang))
+                        )
+                        if (currentMonthEntries.isEmpty()) EmptyState(lang, onAdd = { openNewEntryDialog() })
+                    }
+                    items(currentMonthEntries.take(OVERVIEW_ROWS), key = { "recent_${it.id}_${it.datum}" }) { entry ->
+                        RecentEntryRow(entry, lang) { startEdit(entry) }
                     }
                 }
-            }
 
-            // Flextime monitor: balance today, notices and the plan for the rest of the month
-            item {
-                FlexMonitorCard(monitor, lang) { datum, kind ->
-                    val result = FlexMonitor.setFreeDay(state, datum, kind)
-                    val newState = result.state
-                    if (newState != null) {
-                        state = newState
-                        repository.saveState(state)
+                TAB_ENTRIES -> {
+                    item {
+                        SectionTitle("${t("entries", lang)} (${monthNameText(state.aktuellerMonat, lang)} ${state.aktuellesJahr})")
+                    }
+                    if (dayRows.isEmpty()) {
+                        item { EmptyState(lang, onAdd = { openNewEntryDialog() }) }
                     } else {
-                        message = t("fmon_err", lang) + (result.error ?: "")
-                    }
-                }
-            }
-
-            // Current Month Entries
-            item {
-                SectionTitle(
-                    "${t("entries", lang)} (${monthNameText(state.aktuellerMonat, lang)} ${state.aktuellesJahr})",
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-            }
-
-            if (currentMonthEntries.isEmpty()) {
-                item {
-                    EmptyState(lang, onAdd = { openNewEntryDialog() })
-                }
-            } else {
-                items(currentMonthEntries, key = { it.id }) { entry ->
-                    WorkEntryCard(
-                        entry = entry,
-                        lang = lang,
-                        onDelete = { pendingDeleteId = entry.id },
-                        onEdit = {
-                            editingEntryId = entry.id
-                            editDatum = entry.datum
-                            editStart = entry.startTime
-                            editEnd = entry.endTime
-                            editPause = minutesText(entry.pauseMinutes)
-                            editLocation = WorkLocations.of(entry)
-                            editRemote = if (editLocation == WorkLocations.MIXED) entry.remoteStundenHeute.toString() else ""
-                            showAddDialog = true
-                        }
-                    )
-                }
-            }
-
-            // Primary action of the month
-            item {
-                Button(
-                    onClick = { showCloseConfirm = true },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = ButtonMinHeight),
-                    enabled = currentMonthEntries.isNotEmpty()
-                ) {
-                    Text(t("close_month", lang))
-                }
-            }
-
-            // History
-            if (state.monatlicheHistorie.isNotEmpty()) {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SectionTitle(t("history", lang), modifier = Modifier.weight(1f))
-                        OutlinedButton(
-                            onClick = { showFinalReport = true },
-                            modifier = Modifier.heightIn(min = ButtonMinHeight)
-                        ) {
-                            Text(t("final_report", lang), maxLines = 1)
+                        items(dayRows, key = { row -> if (row is DayRow.Entry) row.entry.id else "day_${row.date}" }) { row ->
+                            if (row is DayRow.Placeholder) {
+                                PlaceholderDayCard(row.date, row.findings, acknowledged, lang, ::acknowledge)
+                                return@items
+                            }
+                            val entry = (row as DayRow.Entry).entry
+                            WorkEntryCard(
+                                entry = entry,
+                                lang = lang,
+                                findings = row.findings,
+                                acknowledged = acknowledged,
+                                onAck = ::acknowledge,
+                                onDelete = { pendingDeleteId = entry.id },
+                                onEdit = { startEdit(entry) }
+                            )
                         }
                     }
-                }
-                items(FinalReport.sortHistory(state.monatlicheHistorie, newestFirst = true)) { month ->
-                    HistoryCard(month, lang)
-                }
-            }
-
-            // Export / Import Section (secondary, at the bottom)
-            item {
-                ExportImportCard(
-                    lang = lang,
-                    onCsv = {
-                        val snapshot = state
-                        shareFile(
-                            buildFile = {
-                                val monthNum = MonthNames.getMonthNumber(snapshot.aktuellerMonat)
-                                val csv = repository.generateCsv(snapshot, snapshot.aktuellesJahr, monthNum)
-                                newExportFile(context, "Export_${snapshot.aktuellerMonat}_${snapshot.aktuellesJahr}.csv")
-                                    .also { it.writeText(csv) }
-                            },
-                            mime = "text/csv",
-                            chooserTitle = t("csv_export", lang)
-                        )
-                    },
-                    onPdfReport = {
-                        val snapshot = state
-                        shareFile(
-                            buildFile = {
-                                val monthNum = MonthNames.getMonthNumber(snapshot.aktuellerMonat)
-                                val entries = repository.getEntriesForMonth(snapshot, snapshot.aktuellesJahr, monthNum)
-                                ReportGenerator.generateMonthlyPdf(context, snapshot.currentMonthData, entries, snapshot.language)
-                            },
-                            mime = "application/pdf",
-                            chooserTitle = t("pdf_report", lang)
-                        )
-                    },
-                    onBackup = {
-                        val snapshot = state
-                        shareFile(
-                            buildFile = {
-                                newExportFile(context, "Backup_${snapshot.aktuellerMonat}_${snapshot.aktuellesJahr}.json")
-                                    .also { it.writeText(repository.serializeState(snapshot)) }
-                            },
-                            mime = "application/json",
-                            chooserTitle = t("backup", lang),
-                            successMessage = t("backup_success", lang)
-                        )
-                    },
-                    onRestore = { restoreLauncher.launch(arrayOf("application/json")) },
-                    onPdfImport = { pdfLauncher.launch(arrayOf("application/pdf")) }
-                )
-            }
-
-            // Danger zone
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = appCardColors(container = MaterialTheme.colorScheme.background),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            t("danger_zone", lang),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.semantics { heading() }
-                        )
+                    // closing the month moves it into the history (see Berichte)
+                    item {
                         Button(
-                            onClick = { showClearConfirm = true },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError
-                            ),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = ButtonMinHeight)
+                            onClick = { showCloseConfirm = true },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = ButtonMinHeight),
+                            enabled = currentMonthEntries.isNotEmpty()
                         ) {
-                            Text(t("clear_all", lang))
+                            Text(t("close_month", lang))
                         }
+                    }
+                }
+
+                TAB_TREND -> {
+                    // flextime monitor: balance today, notices and the plan for the rest of the month
+                    item {
+                        FlexMonitorCard(monitor, lang, incompleteDayCount(state)) { datum, kind ->
+                            val result = FlexMonitor.setFreeDay(state, datum, kind)
+                            val newState = result.state
+                            if (newState != null) {
+                                state = newState
+                                repository.saveState(state)
+                            } else {
+                                message = t("fmon_err", lang) + (result.error ?: "")
+                            }
+                        }
+                    }
+                    flexTrendItems(state, lang)
+                }
+
+                else -> {
+                    item {
+                        MonthOverviewCard(state.currentMonthData, monthNameText(state.aktuellerMonat, lang), state.aktuellesJahr, state.currentQuartal, lang)
+                    }
+                    item { RemoteProgressCard(state.currentMonthData, lang) }
+                    item {
+                        QuickStatsRow(state.currentMonthData, lang)
+                        FlexBalanceLine(state.gleitzeitSaldo, lang)
+                    }
+                    item {
+                        MonthExportCard(lang, onCsv = { exportCsv() }, onPdfReport = { exportPdf() })
+                    }
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SectionTitle(t("history", lang), modifier = Modifier.weight(1f))
+                            OutlinedButton(
+                                onClick = { showFinalReport = true },
+                                modifier = Modifier.heightIn(min = ButtonMinHeight)
+                            ) {
+                                Text(t("final_report", lang), maxLines = 1)
+                            }
+                        }
+                        if (state.monatlicheHistorie.isEmpty()) {
+                            Text(
+                                t("report_empty", lang), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)
+                            )
+                        }
+                    }
+                    items(FinalReport.sortHistory(state.monatlicheHistorie, newestFirst = true)) { month ->
+                        HistoryCard(month, lang)
                     }
                 }
             }
 
             // room for the extended FAB
-            item { Spacer(modifier = Modifier.height(88.dp)) }
+            item { Spacer(modifier = Modifier.height(if (tab == TAB_OVERVIEW || tab == TAB_ENTRIES) 88.dp else 8.dp)) }
+        }
+        }
         }
         }
     }
@@ -1013,10 +1177,6 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
 
     if (showFinalReport) {
         FinalReportDialog(FinalReport.build(state.monatlicheHistorie, Flextime.series(state)), lang) { showFinalReport = false }
-    }
-
-    if (showFlexDialog) {
-        FlexDialog(state, lang) { showFlexDialog = false }
     }
 
     if (showCloseConfirm) {
@@ -1100,7 +1260,7 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
         AddEntryDialog(
             lang = lang,
             isEditing = editingEntryId != null,
-            initialDatum = if (editingEntryId != null) editDatum else null,
+            initialDatum = if (editingEntryId != null) editDatum else newEntryDate,
             initialStart = if (editingEntryId != null) editStart else null,
             initialEnd = if (editingEntryId != null) editEnd else null,
             initialPause = if (editingEntryId != null) editPause else null,
@@ -1144,6 +1304,13 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
             state = state,
             lang = lang,
             onDismiss = { showSettingsSheet = false },
+            onAbout = { showSettingsSheet = false; showAbout = true },
+            onTheme = { mode ->
+                // darkMode is still written so that an older version shows the same choice
+                state = state.copy(themeMode = mode, darkMode = mode == ThemeModes.DARK)
+                repository.saveState(state)
+            },
+            onClearAll = { showSettingsSheet = false; showClearConfirm = true },
             onSave = { newQuote, newSollStunden ->
                 val result = repository.updateSettings(state, newQuote, newSollStunden)
                 val newState = result.state
@@ -1159,6 +1326,10 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
         )
     }
 
+    if (showAbout) {
+        AboutDialog(lang, BuildConfig.VERSION_NAME, onMessage = { message = it }) { showAbout = false }
+    }
+
     val parseResult = pdfParseResult
     if (showPdfResultDialog && parseResult != null) {
         PdfImportDialog(
@@ -1172,11 +1343,12 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
                 // bookings and flextime balance (with key date and credited hours) of the statement; an earlier
                 // import that a booking overlaps is corrected, an own entry with the same times is confirmed,
                 // an older statement keeps the newer balance
-                val result = repository.importStatement(state, entries, parseResult.flexBalance)
+                // the statement check is stored for the month (red days only warn, the import goes on)
+                val result = repository.importStatement(state, entries, parseResult.flexBalance, details = parseResult.details)
                 state = result.state
                 // Show the month of the statement that was just loaded, even if every entry in it
                 // was already there (otherwise the screen would keep showing the old month).
-                entries.maxOfOrNull { it.datum }?.let { state = switchToMonthOf(it, state) }
+                (entries.maxOfOrNull { it.datum } ?: parseResult.details?.let { "${it.monthKey}-01" })?.let { state = switchToMonthOf(it, state) }
                 repository.saveState(state)
                 message = statementImportMessage(result, lang)
                 showPdfResultDialog = false
@@ -1219,15 +1391,9 @@ private fun EmptyState(lang: String, onAdd: () -> Unit) {
     }
 }
 
+/** Export of the month on screen (the same actions are in the overflow menu). */
 @Composable
-private fun ExportImportCard(
-    lang: String,
-    onCsv: () -> Unit,
-    onPdfReport: () -> Unit,
-    onBackup: () -> Unit,
-    onRestore: () -> Unit,
-    onPdfImport: () -> Unit
-) {
+private fun MonthExportCard(lang: String, onCsv: () -> Unit, onPdfReport: () -> Unit) {
     val stacked = largeFont()
     @Composable
     fun Btn(label: String, onClick: () -> Unit, modifier: Modifier) {
@@ -1248,19 +1414,11 @@ private fun ExportImportCard(
             if (stacked) {
                 Btn(t("csv_export", lang), onCsv, Modifier.fillMaxWidth())
                 Btn(t("pdf_report", lang), onPdfReport, Modifier.fillMaxWidth())
-                Btn(t("backup", lang), onBackup, Modifier.fillMaxWidth())
-                Btn(t("restore", lang), onRestore, Modifier.fillMaxWidth())
-                Btn(t("pdf_import", lang), onPdfImport, Modifier.fillMaxWidth())
             } else {
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Btn(t("csv_export", lang), onCsv, Modifier.weight(1f).fillMaxHeight())
                     Btn(t("pdf_report", lang), onPdfReport, Modifier.weight(1f).fillMaxHeight())
                 }
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Btn(t("backup", lang), onBackup, Modifier.weight(1f).fillMaxHeight())
-                    Btn(t("restore", lang), onRestore, Modifier.weight(1f).fillMaxHeight())
-                }
-                Btn(t("pdf_import", lang), onPdfImport, Modifier.fillMaxWidth())
             }
         }
     }
@@ -1274,8 +1432,12 @@ fun SettingsBottomSheet(
     lang: String,
     onDismiss: () -> Unit,
     /** Returns an error message if the values were rejected (the sheet then stays open). */
-    onSave: (Double, Double) -> String?
+    onSave: (Double, Double) -> String?,
+    onAbout: () -> Unit = {},
+    onTheme: (String) -> Unit = {},
+    onClearAll: () -> Unit = {}
 ) {
+    val themeMode = ThemeModes.of(state.themeMode, state.darkMode)
     var quoteValue by rememberSaveable { mutableStateOf(state.individuelleQuoteProzent.toFloat()) }
     var sollStunden by rememberSaveable { mutableStateOf(minutesText(state.sollStundenProTag)) }
     var sollInvalid by rememberSaveable { mutableStateOf(false) }
@@ -1333,6 +1495,59 @@ fun SettingsBottomSheet(
                 Text(t("save", lang))
             }
 
+            // light / dark: follows the system unless the user chooses one (saved at once)
+            Text(t("theme", lang), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+            Column(Modifier.selectableGroup()) {
+                for ((key, label) in listOf(
+                    ThemeModes.SYSTEM to t("theme_system", lang), ThemeModes.LIGHT to t("theme_light", lang),
+                    ThemeModes.DARK to t("dark_mode", lang)
+                )) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = ButtonMinHeight)
+                            .selectable(selected = themeMode == key, role = Role.RadioButton, onClick = { onTheme(key) })
+                            .testTag("theme_$key"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = themeMode == key, onClick = null)
+                        Text(label, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+
+            OutlinedButton(
+                onClick = onAbout,
+                modifier = Modifier.fillMaxWidth().heightIn(min = ButtonMinHeight).testTag("about_button")
+            ) {
+                Text(t("about", lang))
+            }
+
+            // danger zone
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = appCardColors(container = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        t("danger_zone", lang),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    Button(
+                        onClick = onClearAll,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        ),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = ButtonMinHeight)
+                    ) {
+                        Text(t("clear_all", lang))
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
@@ -1350,6 +1565,7 @@ fun PdfImportDialog(
         title = { Text(t("pdf_import", lang)) },
         text = {
             Column {
+                ImportCheckSection(result.findings, lang)
                 Text(
                     "${result.entries.size} ${t("entries_found", lang)}",
                     style = MaterialTheme.typography.titleSmall,
@@ -1404,7 +1620,7 @@ fun PdfImportDialog(
         confirmButton = {
             Button(
                 onClick = { onImport(result.entries) },
-                enabled = result.entries.isNotEmpty(),
+                enabled = result.entries.isNotEmpty() || result.details != null,
                 modifier = Modifier.heightIn(min = ButtonMinHeight)
             ) {
                 Text(t("import_all", lang))
@@ -1573,8 +1789,17 @@ fun StatCard(label: String, value: String, modifier: Modifier = Modifier, horizo
 }
 
 @Composable
-fun WorkEntryCard(entry: WorkEntry, lang: String, onDelete: () -> Unit, onEdit: () -> Unit) {
+fun WorkEntryCard(
+    entry: WorkEntry,
+    lang: String,
+    onDelete: () -> Unit,
+    onEdit: () -> Unit,
+    findings: List<CheckFinding> = emptyList(),
+    acknowledged: Set<String> = emptySet(),
+    onAck: (CheckFinding, Boolean) -> Unit = { _, _ -> }
+) {
     Card(modifier = Modifier.fillMaxWidth(), colors = appCardColors()) {
+      FlaggedDay(findings, acknowledged, lang, onAck) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1621,6 +1846,7 @@ fun WorkEntryCard(entry: WorkEntry, lang: String, onDelete: () -> Unit, onEdit: 
                 }
             }
         }
+      }
     }
 }
 
@@ -1868,49 +2094,6 @@ fun AddEntryDialog(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
-@Composable
-fun MonthSelectorRow(
-    months: List<Pair<Int, Int>>,
-    currentYear: Int,
-    currentMonthNum: Int,
-    onMonthSelected: (Int, Int) -> Unit,
-    lang: String
-) {
-    Card(modifier = Modifier.fillMaxWidth(), colors = appCardColors()) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                t("available_months", lang),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 8.dp).semantics { heading() }
-            )
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                months.forEach { (year, monthNum) ->
-                    val isSelected = year == currentYear && monthNum == currentMonthNum
-                    val monthName = MonthNames.getMonthName(monthNum)
-                    val shortName = monthName.take(3)
-
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { onMonthSelected(year, monthNum) },
-                        modifier = Modifier.heightIn(min = ButtonMinHeight),
-                        label = { Text("$shortName $year", style = MaterialTheme.typography.labelLarge) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    )
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun ratingColors(rating: FinalReport.Rating?): Pair<Color, Color> {
     val s = MaterialTheme.status
@@ -1938,8 +2121,14 @@ private fun ReportRow(label: String, value: String, modifier: Modifier = Modifie
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = if (bold) FontWeight.Bold else null, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = if (bold) FontWeight.Bold else null, textAlign = TextAlign.End)
+        if (value.isEmpty()) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = if (bold) FontWeight.Bold else null, modifier = Modifier.weight(1f))
+        } else {
+            // the label keeps its natural width (a short label like "Remote" must never break inside the word);
+            // the value takes the rest and wraps if needed
+            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = if (bold) FontWeight.Bold else null, softWrap = false, maxLines = 1)
+            Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = if (bold) FontWeight.Bold else null, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        }
     }
 }
 
@@ -2000,7 +2189,7 @@ fun FinalReportDialog(report: FinalReport.Report, lang: String, onDismiss: () ->
                                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     ReportRow(
                                         t("report_remote", lang),
-                                        "${h(q.remote)} / ${t("report_limit", lang)} ${h(q.maxRemote)} (${Math.round(q.usage * 100)} %)"
+                                        "${h(q.remote)} / ${t("report_limit", lang)} ${h(q.maxRemote)} (${Math.round(q.usage * 100)}\u00A0%)"
                                     )
                                     ReportRow(t("report_quota", lang), "${fmtL(q.actualQuote, 2, lang)}%")
                                     Text(monthsOverText(q.monthsOver, lang), style = MaterialTheme.typography.bodyMedium)

@@ -1,6 +1,6 @@
 package com.remotework.tracker.android
 
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -66,7 +66,7 @@ class FlexMonitorInstrumentedTest {
     private fun stored() = repository.loadState()
 
     private fun scrollTo(text: String) {
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText(text, substring = true))
+        compose.scrollMainTo(hasText(text, substring = true))
     }
 
     private fun openForm(datum: String, start: String = "08:00", end: String = "16:30", pause: String = "30") {
@@ -80,6 +80,8 @@ class FlexMonitorInstrumentedTest {
     @Test
     fun withoutAStatementTheMonitorSaysSo() {
         launch(null)
+        compose.onNodeWithText("Noch kein Zeitnachweis geladen").assertExists()      // the tile of the overview
+        compose.openTab(TAB_TREND)
         scrollTo("Gleitzeit-Überwachung")
         compose.onNodeWithTag("fmon_none").assertExists()
     }
@@ -87,6 +89,10 @@ class FlexMonitorInstrumentedTest {
     @Test
     fun aboveTheLimitTheMonitorAsksToInformTheSupervisor() {
         launch(seeded(42.0))
+        // the overview tile: balance and traffic light in words
+        compose.onNodeWithTag("tile_flex_value", useUnmergedTree = true).assertTextEquals("+42 h")
+        compose.onNodeWithText("Rot · über der Grenze").assertExists()
+        compose.openTab(TAB_TREND)
         scrollTo("Gleitzeit heute")
         compose.onNodeWithTag("fmon_current", useUnmergedTree = true).assertExists()
         assertTrue(compose.onAllNodesWithText("+42,00h", substring = true).fetchSemanticsNodes().isNotEmpty())
@@ -131,7 +137,8 @@ class FlexMonitorInstrumentedTest {
         val open = generateSequence(today) { it.plusDays(1) }.takeWhile { it.month == today.month }
             .firstOrNull { it.dayOfWeek.value <= 5 && !com.remotework.tracker.BavarianHolidays.isHoliday(it.toString()) && !(it.monthValue == 12 && it.dayOfMonth == 24) }
             ?: return                                                         // no working day left this month
-        compose.onNode(hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasTestTag("fmon_plan_$open"))
+        compose.openTab(TAB_TREND)
+        compose.scrollMainTo(androidx.compose.ui.test.hasTestTag("fmon_plan_$open"))
         compose.onNodeWithTag("fmon_plan_$open").performClick()
         compose.onNodeWithText("Gleittag").performClick()
         compose.waitUntil(5_000) { stored().flexFreeDays.isNotEmpty() }

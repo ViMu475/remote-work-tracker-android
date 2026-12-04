@@ -24,14 +24,15 @@ android {
         applicationId = "com.remotework.tracker.android"
         minSdk = 24
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.2.1"
+        versionCode = 6
+        versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildFeatures {
         viewBinding = true
         compose = true
+        buildConfig = true   // BuildConfig.VERSION_NAME in "About the app"
     }
 
     composeOptions {
