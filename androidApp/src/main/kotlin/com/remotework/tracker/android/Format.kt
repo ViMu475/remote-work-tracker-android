@@ -9,6 +9,10 @@ internal fun localeOf(lang: String): Locale = if (lang == "de") Locale.GERMANY e
 internal fun fmtL(value: Double, digits: Int, lang: String): String =
     String.format(localeOf(lang), "%.${digits}f", value)
 
+/** Hours with two decimals decided once on the exact seconds of an entry (like the desktop and the IZ). */
+internal fun exactHoursText(seconds: Long, lang: String): String =
+    com.remotework.tracker.IndustrialTime.centiText(com.remotework.tracker.TimeExact.centiHours(seconds), lang == "de")
+
 private val isoDate = Regex("""^(\d{4})-(\d{2})-(\d{2})$""")
 
 /** DE: "06.10.2025"; EN (and anything that is not an ISO date) stays as is. */

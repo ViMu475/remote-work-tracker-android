@@ -1838,7 +1838,7 @@ fun WorkEntryCard(
                 Text(fmtDate(entry.datum, lang), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 EntryTimeLine(entry, dayEntries, lang)
                 Text(
-                    "${t("remote_count", lang)}: ${fmtL(entry.remoteStundenHeute, 2, lang)}h | ${t("net_hours", lang)}: ${fmtL(entry.totalStundenHeute, 2, lang)}h",
+                    "${t("remote_count", lang)}: ${exactHoursText(TimeExact.entryRemoteSeconds(entry), lang)}h | ${t("net_hours", lang)}: ${exactHoursText(TimeExact.entryNetSeconds(entry), lang)}h",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1898,7 +1898,9 @@ private fun EntryBadge(text: String) {
 internal fun entryPreview(
     state: TrackerState, monitor: FlexMonitorResult?, datum: String, start: String, end: String, pause: Double?, editingId: String?
 ): EntryPreview? {
-    if (monitor == null || pause == null || !isValidTime(start) || !isValidTime(end) || start.trim() == end.trim()) return null
+    // the same times the repository rejects ("08:00" to "08:00:00" is no working time)
+    if (monitor == null || pause == null || !isValidTime(start) || !isValidTime(end) ||
+        TimeExact.clockSeconds(start.trim()) == TimeExact.clockSeconds(end.trim())) return null
     val net = maxOf(0.0, TrackerCalculations.calculateNetHours(start.trim(), end.trim(), pause).netHours)
     return FlexMonitor.previewEntry(state, monitor, datum.trim(), net, editingId)
 }

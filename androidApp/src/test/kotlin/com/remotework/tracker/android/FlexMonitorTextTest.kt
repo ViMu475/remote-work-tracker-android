@@ -160,4 +160,32 @@ class FlexMonitorTextTest {
         assertNull(entryPreview(s, null, "2026-03-11", "08:00", "16:30", 30.0, null))
         assertNull(entryPreview(s, m, "2026-03-11", "08:00", "16:30", null, null))
     }
+
+    @Test
+    fun noPreviewForTimesTheRepositoryRejects() {
+        // release 1.3.3: "08:00" to "08:00:00" is the same time (saving fails), so there is no preview either
+        val s = state(39.0, key = "2026-03-10")
+        val m = monitor(s, LocalDate(2026, 3, 15))
+        assertNull(entryPreview(s, m, "2026-03-11", "08:00", "08:00:00", 0.0, null))
+        assertNull(entryPreview(s, m, "2026-03-11", "08:00:00", "08:00", 0.0, null))
+        assertNull(entryPreview(s, m, "2026-03-11", " 08:00", "08:00", 0.0, null))
+        assertNull(entryPreview(s, m, "2026-03-11", "08:00", "08:00", 0.0, null))
+        val p = entryPreview(s, m, "2026-03-11", "08:00", "08:00:01", 0.0, null)
+        assertTrue(p != null)
+    }
+
+    @Test
+    fun cardsShowHoursFromTheExactSeconds() {
+        // release 1.3.3: 7:50 stored rounded as 7.83 h shows 7,83 (exact 7.8333); 08:06:17-17:21:42 - 60 min = 8,26
+        val legacy = WorkEntry("l", "2026-03-09", "08:00", "15:50", 0.0, 7.83, 7.83)
+        assertEquals("7,83", exactHoursText(com.remotework.tracker.TimeExact.entryNetSeconds(legacy), "de"))
+        val exact = 29725.0 / 3600                         // 9:15:25 - 1:00:00
+        val e = WorkEntry("e", "2026-03-09", "08:06:17", "17:21:42", 60.0, exact, exact)
+        assertEquals("8,26", exactHoursText(com.remotework.tracker.TimeExact.entryNetSeconds(e), "de"))
+        assertEquals("8.26", exactHoursText(com.remotework.tracker.TimeExact.entryRemoteSeconds(e), "en"))
+        // 0.005 h boundary: 18 s rounds up (halves away from zero), 17 s down
+        assertEquals("0,01", exactHoursText(18L, "de"))
+        assertEquals("0,00", exactHoursText(17L, "de"))
+        assertEquals("-0,01", exactHoursText(-18L, "de"))
+    }
 }

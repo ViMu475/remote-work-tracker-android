@@ -631,10 +631,10 @@ internal fun RecentEntryRow(entry: WorkEntry, lang: String, dayEntries: List<Wor
             EntryTimeLine(entry, dayEntries, lang, dash = "–", muted = true)
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text("${fmtL(entry.totalStundenHeute, 2, lang)} h", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("${exactHoursText(TimeExact.entryNetSeconds(entry), lang)} h", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             if (location == WorkLocations.MIXED) {
                 Text(
-                    "${t("remote_count", lang)} ${fmtL(entry.remoteStundenHeute, 2, lang)} h",
+                    "${t("remote_count", lang)} ${exactHoursText(TimeExact.entryRemoteSeconds(entry), lang)} h",
                     style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant
                 )
             }

@@ -16,7 +16,8 @@ package com.remotework.tracker
  */
 object IndustrialTime {
 
-    private val decimal = Regex("""^[0-9]+([.,][0-9]+)?$""")
+    // digits with at most one '.' or ',' ("45", "45,5", ".5"), the same rule as the desktop app (release 1.3.3)
+    private val decimal = Regex("""^[0-9]*[.,]?[0-9]+$""")
     private val minutesSeconds = Regex("""^([0-9]{1,3}):([0-5][0-9])$""")
     private val hoursMinutesSeconds = Regex("""^([0-9]{1,2}):([0-5][0-9]):([0-5][0-9])$""")
     private val hoursMinutes = Regex("""^([0-9]{1,2}):([0-5][0-9])(?::([0-5][0-9]))?$""")
@@ -61,6 +62,34 @@ object IndustrialTime {
 
     private fun two(n: Long) = n.toString().padStart(2, '0')
 
+    /** [value] * [factor] is a whole number of seconds (within float noise); false for NaN / infinity. */
+    private fun wholeUnits(value: Double, factor: Double): Boolean {
+        val exact = value * factor
+        return exact.isFinite() && kotlin.math.abs(exact - kotlin.math.round(exact)) <= 1e-6
+    }
+
+    /** A decimal number without exponent ("0.0001", not "1.0E-4"), so the edit field reads it back unchanged. */
+    internal fun plainDecimal(value: Double): String {
+        if (!value.isFinite()) return value.toString()
+        val text = value.toString()
+        val e = text.indexOfFirst { it == 'E' || it == 'e' }
+        if (e < 0) return text.removeSuffix(".0")
+        val negative = text.startsWith("-")
+        val mantissa = text.substring(if (negative) 1 else 0, e)
+        val exp = text.substring(e + 1).toInt()
+        val dot = mantissa.indexOf('.')
+        val digits = mantissa.replace(".", "")
+        val point = (if (dot < 0) mantissa.length else dot) + exp
+        var out = when {
+            point <= 0 -> "0." + "0".repeat(-point) + digits
+            point >= digits.length -> digits + "0".repeat(point - digits.length)
+            else -> digits.substring(0, point) + "." + digits.substring(point)
+        }
+        if ('.' in out) out = out.trimEnd('0').trimEnd('.')
+        out = out.trimStart('0').let { if (it.isEmpty() || it.startsWith(".")) "0$it" else it }
+        return if (negative) "-$out" else out
+    }
+
     /** "HH:MM" for whole minutes, otherwise "HH:MM:SS" (seconds since midnight, the stored form). */
     fun clockText(seconds: Long): String {
         val h = seconds / 3600
@@ -82,8 +111,12 @@ object IndustrialTime {
         return if (sec % 60 == 0L) "${sec / 60}min" else "${sec / 60}:${two(sec % 60)} min"
     }
 
-    /** The break for the edit field: whole minutes as a number ("30"), otherwise "MM:SS" ("45:30", exact seconds). */
+    /**
+     * The break for the edit field: whole minutes as a number ("30"), otherwise "MM:SS" ("45:30", exact seconds). A break
+     * that is no whole number of seconds (typed earlier as "45,123") stays as stored, so saving unchanged keeps it.
+     */
     fun pauseFieldText(pauseMinutes: Double): String {
+        if (!wholeUnits(pauseMinutes, 60.0)) return plainDecimal(pauseMinutes)
         val sec = TimeExact.minuteSeconds(pauseMinutes)
         return if (sec % 60 == 0L) (sec / 60).toString() else "${sec / 60}:${two(sec % 60)}"
     }
@@ -93,6 +126,7 @@ object IndustrialTime {
      * hours like before ("4.25"), anything else as "H:MM:SS" so no second is lost.
      */
     fun remoteFieldText(hours: Double): String {
+        if (!wholeUnits(hours, 3600.0)) return plainDecimal(hours)     // as stored (see pauseFieldText)
         val sec = TimeExact.seconds(hours)
         if (sec >= 0 && sec % 36 == 0L) {
             val c = sec / 36

@@ -47,17 +47,21 @@ object TimeExact {
     private fun asciiNumber(part: String): Long? =
         if (part.isEmpty() || part.length > 4 || part.any { it !in '0'..'9' }) null else part.toLong()
 
+    /** Minutes or seconds of a clock time: exactly two ASCII digits 00-59 (like the desktop app). */
+    private fun sixty(part: String): Long? =
+        if (part.length != 2) null else asciiNumber(part)?.takeIf { it < 60 }
+
     /**
      * Seconds since midnight of a stored clock time "H:MM", "HH:MM" or "HH:MM:SS" (release 1.3.2), or null. Lenient on
-     * the hour (data of older versions), but only ASCII digits. Entering a time is checked strictly
+     * the hour (data of older versions), but only ASCII digits; minutes and seconds 00-59 (release 1.3.3). Entering a time is checked strictly
      * ([TrackerCalculations.isValidTime]).
      */
     fun clockSeconds(text: String?): Long? {
         val parts = text?.trim()?.split(":") ?: return null
         if (parts.size != 2 && parts.size != 3) return null
         val h = asciiNumber(parts[0]) ?: return null
-        val m = asciiNumber(parts[1]) ?: return null
-        val s = if (parts.size == 3) asciiNumber(parts[2]) ?: return null else 0L
+        val m = sixty(parts[1]) ?: return null
+        val s = if (parts.size == 3) sixty(parts[2]) ?: return null else 0L
         return h * SECONDS_PER_HOUR + m * SECONDS_PER_MINUTE + s
     }
 
