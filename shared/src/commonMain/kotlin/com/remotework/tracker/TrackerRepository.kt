@@ -822,7 +822,8 @@ class TrackerRepository(private val storage: LocalStorage) {
             // hours rounded to 2 decimals for the reader, decided on the exact seconds (TimeExact)
             val remote = TimeExact.round2(TimeExact.entryRemoteSeconds(entry))
             val total = TimeExact.round2(TimeExact.entryNetSeconds(entry))
-            sb.appendLine("${entry.datum},${entry.startTime},${entry.endTime},${entry.pauseMinutes},$remote,$total")
+            // break: whole minutes as before ("30"), with seconds as "M:SS" ("30:20"), like the desktop CSV
+            sb.appendLine("${entry.datum},${entry.startTime},${entry.endTime},${IndustrialTime.pauseFieldText(entry.pauseMinutes)},$remote,$total")
         }
         return sb.toString()
     }
