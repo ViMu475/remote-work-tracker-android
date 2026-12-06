@@ -160,10 +160,10 @@ class StatementCheckUiTest {
     }
 
     @Test
-    fun versionIs133() {
+    fun versionIs134() {
         val gradle = File("build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 9"))
-        assertTrue(gradle.contains("versionName = \"1.3.3\""))
+        assertTrue(gradle.contains("versionCode = 10"))
+        assertTrue(gradle.contains("versionName = \"1.3.4\""))
     }
 
     /**

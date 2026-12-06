@@ -267,8 +267,16 @@ internal fun monthLess(a: Pair<Int, Int>, b: Pair<Int, Int>): Boolean = a.first 
 private fun icon(name: String, path: String): ImageVector =
     ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).addPath(addPathNodes(path), fill = SolidColor(Color.Black)).build()
 
+/**
+ * Path of the overview icon. A symmetric grid on purpose: the earlier Material "dashboard" icon (four rectangles of
+ * different size, turned around the centre) could be read as an offensive symbol.
+ */
+internal const val OVERVIEW_ICON_PATH =
+    "M3,3v8h8V3H3zM9,9H5V5h4V9zM3,13v8h8v-8H3zM9,19H5v-4h4V19zM13,3v8h8V3H13zM19,9h-4V5h4V9zM13,13v8h8v-8H13zM19,19h-4v-4h4V19z"
+
 internal object AppIcons {
-    val Dashboard by lazy { icon("Dashboard", "M3,13h8L11,3L3,3v10zM3,21h8v-6L3,15v6zM13,21h8L21,11h-8v10zM13,3v6h8L21,3h-8z") }
+    /** Overview: four equal squares in a plain 2 x 2 grid (Material "grid_view", like the desktop sidebar). */
+    val Overview by lazy { icon("Overview", OVERVIEW_ICON_PATH) }
     val Entries by lazy { icon("Entries", "M3,13h2v-2L3,11v2zM3,17h2v-2L3,15v2zM3,9h2L5,7L3,7v2zM7,13h14v-2L7,11v2zM7,17h14v-2L7,15v2zM7,7v2h14L21,7L7,7z") }
     val BarChart by lazy { icon("BarChart", "M5,9.2h3L8,19L5,19zM10.6,5h2.8v14h-2.8zM16.2,13L19,13v6h-2.8z") }
     val Description by lazy {

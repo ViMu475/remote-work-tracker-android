@@ -967,7 +967,7 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
                         modifier = Modifier.testTag("tab_$key")
                     )
                 }
-                Tab(TAB_OVERVIEW, t("nav_overview", lang), AppIcons.Dashboard)
+                Tab(TAB_OVERVIEW, t("nav_overview", lang), AppIcons.Overview)
                 Tab(TAB_ENTRIES, t("entries", lang), AppIcons.Entries)
                 Tab(TAB_TREND, t("nav_trend", lang), AppIcons.BarChart)
                 Tab(TAB_REPORTS, t("nav_reports", lang), AppIcons.Description)
