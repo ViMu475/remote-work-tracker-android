@@ -260,8 +260,24 @@ object FlexMonitor {
         val reachable = TimeExact.centiHoursOfRatio(endWithPlanN, endWithPlanDen) <= TimeExact.centiHours(limitSec)
         val flexDays = if (TimeExact.centiAbove(endIfTarget, limitSec)) {
             val need = endIfTarget - limitSec
-            val count = TimeExact.ceilDiv(need, perDaySec).toInt()
-            FlexDaysAlternative(r2(need), count, count <= openDays.size, r2(endIfTarget - count * perDaySec))
+            val targets = openDays.map { target(it) }.sortedDescending()
+            var saved = 0L
+            var used = 0
+            var possible = false
+            for (t in targets) {
+                saved += t
+                used += 1
+                if (!TimeExact.centiAbove(endIfTarget - saved, limitSec)) {
+                    possible = true
+                    break
+                }
+            }
+            if (possible) {
+                FlexDaysAlternative(r2(need), used, true, r2(endIfTarget - saved))
+            } else {
+                val count = TimeExact.ceilDiv(need, perDaySec).toInt()
+                FlexDaysAlternative(r2(need), count, false, r2(endIfTarget - count * perDaySec))
+            }
         } else null
 
         // 4. hours above 60 are cut off at the end of the month; below -40 h (-60 h) the balance is yellow (red)
@@ -271,7 +287,8 @@ object FlexMonitor {
             val need = if (TimeExact.centiBelow(endIfTarget, negYellow)) negYellow - endIfTarget else 0L
             val roomUp = openDays.sumOf { maxCreditSeconds - target(it) }
             NegativeInfo(Flextime.status(TimeExact.hours(current)) ?: FlexStatus.OK, r2(need),
-                if (openDays.isNotEmpty()) TimeExact.ratioHours(need, openDays.size.toLong()) else null, need <= roomUp)
+                if (openDays.isNotEmpty()) TimeExact.ratioHours(need, openDays.size.toLong()) else null,
+                !TimeExact.centiAbove(need, roomUp))
         } else null
 
         val mustInform = TimeExact.centiAbove(current, limitSec)

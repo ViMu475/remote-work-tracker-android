@@ -51,7 +51,7 @@ class TrackerRepository(private val storage: LocalStorage) {
 
     /** The remote limit of a month: [quotePercent] of its target time, to the second. */
     private fun maxRemoteHours(sollSeconds: Long, quotePercent: Double): Double =
-        TimeExact.hours(TimeExact.scale(sollSeconds, quotePercent / 100.0))
+        TimeExact.hours(TimeExact.scalePercent(sollSeconds, quotePercent))
 
     /** Remote and total seconds of the entries of [year]/[month], added up in whole seconds. */
     private fun monthSeconds(records: Map<String, List<WorkEntry>>, year: Int, month: Int): Pair<Long, Long> {
@@ -172,7 +172,7 @@ class TrackerRepository(private val storage: LocalStorage) {
         val credited = LinkedHashMap<String, Double>()
         for ((day, h) in balance.credited.entries.take(62)) {
             val d = FlexMonitor.iso(day) ?: continue
-            if (h.isFinite() && h in -24.0..24.0) credited[d.toString()] = kotlin.math.round(h * 100.0) / 100.0
+            if (h.isFinite() && h in -24.0..24.0) credited[d.toString()] = TimeExact.round2Decimal(h)
         }
         val clean = balance.copy(
             previous = ok(balance.previous), current = ok(balance.current), total = ok(balance.total),

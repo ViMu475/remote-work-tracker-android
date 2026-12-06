@@ -90,11 +90,12 @@ object IndustrialTime {
         return if (negative) "-$out" else out
     }
 
-    /** "HH:MM" for whole minutes, otherwise "HH:MM:SS" (seconds since midnight, the stored form). */
+    /** "HH:MM" for whole minutes, otherwise "HH:MM:SS" (seconds since midnight, wrapped mod 24 h like desktop). */
     fun clockText(seconds: Long): String {
-        val h = seconds / 3600
-        val m = seconds % 3600 / 60
-        val s = seconds % 60
+        val wrapped = ((seconds % TimeExact.SECONDS_PER_DAY) + TimeExact.SECONDS_PER_DAY) % TimeExact.SECONDS_PER_DAY
+        val h = wrapped / 3600
+        val m = wrapped % 3600 / 60
+        val s = wrapped % 60
         return if (s == 0L) "${two(h)}:${two(m)}" else "${two(h)}:${two(m)}:${two(s)}"
     }
 

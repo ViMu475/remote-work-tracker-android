@@ -77,10 +77,47 @@ object TimeExact {
     fun netSeconds(start: String, end: String, pauseMinutes: Double): Long = spanSeconds(start, end) - minuteSeconds(pauseMinutes)
 
     /**
-     * Seconds of a statement figure: statements print hours with two decimals, which are authoritative and exact
-     * (41.50 h = 149400 s, -0.01 h = -36 s); the value is taken to the hundredth first.
+     * Exact decimal hundredths of [v] (rounded once, halves away from zero), parsing the decimal representation so
+     * IEEE-754 halfway values like 1.005, 2.675 or 59.995 round cleanly as decimals (matches desktop `Fraction(str(v))`).
      */
-    fun statementSeconds(hours: Double?): Long = centiHours(seconds(hours)) * 36L
+    fun decimalCenti(v: Double): Long {
+        if (!v.isFinite() || v == 0.0) return 0L
+        val negative = v < 0.0
+        val s = abs(v).toString().uppercase()
+        val expIdx = s.indexOf('E')
+        val mantissa = if (expIdx >= 0) s.substring(0, expIdx) else s
+        val exp = if (expIdx >= 0) s.substring(expIdx + 1).toInt() else 0
+        val dotIdx = mantissa.indexOf('.')
+        val intDigits = if (dotIdx >= 0) mantissa.substring(0, dotIdx) else mantissa
+        val fracDigits = if (dotIdx >= 0) mantissa.substring(dotIdx + 1) else ""
+        val digits = (intDigits + fracDigits).trimStart('0').ifEmpty { return 0L }
+        val shift = exp + 2 - fracDigits.length
+        val rounded = when {
+            shift >= 0 -> {
+                if (digits.length + shift > 15) return roundHalfAway(v * 100.0)
+                var acc = digits.toLong()
+                repeat(shift) { acc *= 10L }
+                acc
+            }
+            else -> {
+                val cut = digits.length + shift
+                val whole = if (cut <= 0) 0L else digits.substring(0, cut).toLong()
+                val nextDigit = if (cut < 0) '0' else digits[cut]
+                whole + if (nextDigit >= '5') 1L else 0L
+            }
+        }
+        return if (negative) -rounded else rounded
+    }
+
+    /** Round a finite decimal hour value once to two decimals, halves away from zero (matches desktop `statement_round2`). */
+    fun round2Decimal(hours: Double): Double = decimalCenti(hours) / 100.0
+
+    /**
+     * Seconds of a statement figure: statements print hours with two decimals, which are authoritative and exact
+     * (41.50 h = 149400 s, -0.01 h = -36 s); rounded once to the hundredth without intermediate second rounding.
+     */
+    fun statementSeconds(hours: Double?): Long =
+        if (hours == null || !hours.isFinite()) 0L else decimalCenti(hours) * 36L
 
     /**
      * Net seconds of one entry. The stored hours are the authority; when they agree with start, end and break within
@@ -171,6 +208,10 @@ object TimeExact {
 
     /** [seconds] times [factor] (e.g. a quota of 40 % = 0.4), to the nearest second. */
     fun scale(seconds: Long, factor: Double): Long = if (!factor.isFinite()) 0L else roundHalfAway(seconds * factor)
+
+    /** [seconds] times [percent] / 100, to the nearest second (avoids binary approximation of percent / 100). */
+    fun scalePercent(seconds: Long, percent: Double): Long =
+        if (!percent.isFinite()) 0L else roundHalfAway((seconds * percent) / 100.0)
 
     /** Integer division rounding up (for positive [divisor]). */
     fun ceilDiv(a: Long, divisor: Long): Long = -((-a).floorDiv(divisor))

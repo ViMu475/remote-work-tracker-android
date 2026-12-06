@@ -70,7 +70,11 @@ object TrackerCalculations {
         val ordered = spans.sortedBy { it.first }
         val work = ordered.sumOf { it.second - it.first }
         var gaps = 0
-        for (i in 0 until ordered.size - 1) gaps += maxOf(0, ordered[i + 1].first - ordered[i].second)
+        var maxEnd = ordered[0].second
+        for (i in 1 until ordered.size) {
+            if (ordered[i].first > maxEnd) gaps += ordered[i].first - maxEnd
+            if (ordered[i].second > maxEnd) maxEnd = ordered[i].second
+        }
         val lengths = spans.map { it.second - it.first }
         val deduction = statementBreakMinutes(work, gaps, lengths.max()).toDouble()
         // Longest session first (first one on ties); a session never carries more than its own length,

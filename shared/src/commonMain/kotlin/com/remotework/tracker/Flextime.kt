@@ -125,7 +125,7 @@ object Flextime {
         }
     }
 
-    private fun hours(v: Double?): Double? = v?.takeIf { it.isFinite() && abs(it) < MAX_ABS_HOURS }?.let { r2(it) }
+    private fun hours(v: Double?): Double? = v?.takeIf { it.isFinite() && abs(it) < MAX_ABS_HOURS }?.let { TimeExact.round2Decimal(it) }
 
     /** A valid entry or null (month outside 1-12, year outside 1900-2200, no usable number). */
     fun cleanEntry(e: FlexEntry): FlexEntry? {

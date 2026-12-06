@@ -105,7 +105,7 @@ object FinalReport {
                 remote = remote, maxRemote = limit, soll = soll, gesamt = sum(rows.map { it.gesamt }),
                 actualQuote = quote(remote, soll), monthsOver = rows.count { it.over },
                 usage = if (sec(limit) > 0) sec(remote).toDouble() / sec(limit) else 0.0, rating = rate(remote, limit),
-                flexEnd = flexEnd, flexChange = if (flexChanges.isEmpty()) null else TimeExact.round2(TimeExact.sumSeconds(flexChanges)),
+                flexEnd = flexEnd, flexChange = if (flexChanges.isEmpty()) null else TimeExact.round2(flexChanges.sumOf { TimeExact.statementSeconds(it) }),
                 flexStatus = Flextime.status(flexEnd)
             )
         }
