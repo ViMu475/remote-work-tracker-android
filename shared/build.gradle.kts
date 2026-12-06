@@ -38,6 +38,8 @@ kotlin {
         }
         val androidMain by getting
         val androidUnitTest by getting {
+            // the month scenarios of release 1.3.2, shared with the app's instrumentation test (MonthScenarioInstrumentedTest)
+            kotlin.srcDir("src/scenarioTest/kotlin")
             dependencies {
                 implementation("org.mockito:mockito-core:4.11.0")
             }

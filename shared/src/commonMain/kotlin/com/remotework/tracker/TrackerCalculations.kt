@@ -103,7 +103,10 @@ object TrackerCalculations {
         }
 
         val pauseWarning = if (statutoryPauseSeconds > pauseSeconds) {
-            "WARNUNG: Pause (${roundTo2(TimeExact.hours(pauseSeconds))}h) < gesetzl. Minimum (${roundTo2(TimeExact.hours(statutoryPauseSeconds))}h)!"
+            // a break with seconds (29:59) would show as 0.50h next to the minimum of 0.50h: shown as 0:29:59h then
+            val pauseText = if (pauseSeconds % TimeExact.SECONDS_PER_MINUTE != 0L) IndustrialTime.durationText(pauseSeconds)
+                else roundTo2(TimeExact.hours(pauseSeconds))
+            "WARNUNG: Pause (${pauseText}h) < gesetzl. Minimum (${roundTo2(TimeExact.hours(statutoryPauseSeconds))}h)!"
         } else null
 
         return TimeResult(TimeExact.hours(grossSeconds), TimeExact.hours(netSeconds), pauseWarning)

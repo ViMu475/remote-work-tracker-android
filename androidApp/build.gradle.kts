@@ -67,6 +67,9 @@ android {
     kotlinOptions {
         jvmTarget = "1.8"
     }
+
+    // the month scenarios of release 1.3.2 (shared/src/scenarioTest), run on the device by MonthScenarioInstrumentedTest
+    sourceSets["androidTest"].java.srcDir("../shared/src/scenarioTest/kotlin")
 }
 
 dependencies {
