@@ -232,7 +232,8 @@ class TrackerRepository(private val storage: LocalStorage) {
         endTime: String,
         pauseMinutes: Double,
         remoteHours: Double?,
-        addedIds: Set<String>
+        addedIds: Set<String>,
+        allowNonWorkingDay: Boolean = false
     ): SessionImport {
         // the statement says remote work or at work for every booking
         val location = if (remoteHours == null) WorkLocations.REMOTE else if (remoteHours <= 0.005) WorkLocations.OFFICE else null
@@ -244,7 +245,7 @@ class TrackerRepository(private val storage: LocalStorage) {
             ?: day.firstOrNull { it.source != SOURCE_PDF_IMPORT && it.startTime == startTime && it.endTime == endTime }
                 ?.also { kind = ImportKind.CONFIRMED }
         val base = if (same == null) state else state.copy(dailyRecords = state.dailyRecords + (datum to day.filter { it.id != same.id }))
-        val result = addEntry(base, datum, startTime, endTime, pauseMinutes, remoteHours, SOURCE_PDF_IMPORT, location)
+        val result = addEntry(base, datum, startTime, endTime, pauseMinutes, remoteHours, SOURCE_PDF_IMPORT, location, allowNonWorkingDay)
         val next = result.state
         if (next != null) {
             val before = (base.dailyRecords[datum] ?: emptyList()).map { it.id }.toSet()
@@ -277,7 +278,9 @@ class TrackerRepository(private val storage: LocalStorage) {
         entries: List<ParsedWorkEntry>,
         flexBalance: FlexBalance?,
         replaceMonth: MonthRef? = null,
-        details: StatementDetails? = null
+        details: StatementDetails? = null,
+        /** Batch import: bookings on a weekend or holiday are taken over (the user confirmed the warning). */
+        allowNonWorkingDays: Boolean = false
     ): StatementImportResult {
         // the statement check only warns: it never stops the import
         val findings = details?.let { StatementCheck.check(it, entries.filter { e -> e.datum.startsWith(it.monthKey + "-") }) } ?: emptyList()
@@ -295,7 +298,7 @@ class TrackerRepository(private val storage: LocalStorage) {
         val errors = ArrayList<String>()
         for (entry in entries) {
             val outcome = importSession(s, entry.datum, entry.startTime, entry.endTime, entry.pauseMinutes,
-                if (entry.isRemote) null else 0.0, addedIds)
+                if (entry.isRemote) null else 0.0, addedIds, allowNonWorkingDays)
             val next = outcome.result.state
             if (next != null) {
                 s = next
@@ -314,6 +317,61 @@ class TrackerRepository(private val storage: LocalStorage) {
         val checked = if (details != null) withStatementCheck(s, details, findings, flexBalance?.keyDate) else s
         return StatementImportResult(withFlexBalance(checked, flexBalance), imported, remote, errors, corrected, confirmed,
             findings = findings)
+    }
+
+    /**
+     * Imports the months of a batch import (see [StatementBatch]) in the order of their statement period. Each month
+     * is checked again against the state as it is at that point (the earlier months of the batch are already in it):
+     * an error rejects the month, warnings reject it unless its key ("YYYY-MM") is in [confirmed]. An imported month
+     * replaces the earlier statement bookings of that month ([importStatement] with replaceMonth), bookings on a
+     * weekend or holiday are taken over, the flextime balance of the newest statement wins (an older one only gets its
+     * point in the trend), the statement check is stored per month. The history is not changed. At most
+     * [StatementBatch.MAX_MONTHS] months at once.
+     */
+    fun importBatch(
+        state: TrackerState,
+        reports: List<BatchReport>,
+        confirmed: Set<String>,
+        today: kotlinx.datetime.LocalDate
+    ): BatchImportResult {
+        if (reports.size > StatementBatch.MAX_MONTHS) return BatchImportResult(state, emptyList(), StatementBatch.TOO_MANY_MONTHS)
+        var s = state
+        val results = ArrayList<BatchMonthResult>()
+        for (r in reports.sortedWith(compareBy({ it.year ?: 0 }, { it.month ?: 0 }))) {
+            // what was wrong with the file itself (not readable, two files for the month, ...) still holds; the
+            // bookings and the state are checked again (an earlier month of this batch may have changed the state)
+            val fileErrors = r.errors.filter { it.code != "overlaps_existing" }
+            val (sessionErrors, sessionWarnings, _) = StatementBatch.reviewSessions(r.year, r.month, r.entries, today)
+            var errors = (fileErrors + sessionErrors).map { it.code }.distinct()
+            // (as on the desktop: what only the file showed, e.g. the month read from the file name, was confirmed
+            // when the user chose the month)
+            var warnings = sessionWarnings
+            if (errors.isEmpty()) {
+                val (e, w) = StatementBatch.stateIssues(s, r.year!!, r.month!!, r.entries)
+                errors = e.map { it.code }.distinct()
+                warnings = warnings + w
+            }
+            if (errors.isNotEmpty()) {
+                results.add(BatchMonthResult(r.key, r.filename, false, errors))
+                continue
+            }
+            val warningCodes = warnings.map { it.code }.distinct()
+            if (warningCodes.isNotEmpty() && r.key !in confirmed) {
+                results.add(BatchMonthResult(r.key, r.filename, false, listOf(StatementBatch.NEEDS_CONFIRMATION) + warningCodes))
+                continue
+            }
+            val year = r.year!!
+            val month = r.month!!
+            val imported = importStatement(s, r.entries, r.flexBalance, MonthRef(year, month), r.details, allowNonWorkingDays = true)
+            if (imported.rejected || imported.errors.isNotEmpty()) {
+                // not expected after the checks above; a month is never taken over in part
+                results.add(BatchMonthResult(r.key, r.filename, false, listOf("overlaps_existing")))
+                continue
+            }
+            s = imported.state
+            results.add(BatchMonthResult(r.key, r.filename, true, warningCodes, getEntriesForMonth(s, year, month).size, imported.findings))
+        }
+        return BatchImportResult(s, results)
     }
 
     /**
@@ -414,14 +472,16 @@ class TrackerRepository(private val storage: LocalStorage) {
         pauseMinutes: Double,
         remoteHours: Double?,
         source: String?,
-        location: String? = null
+        location: String? = null,
+        allowNonWorkingDay: Boolean = false
     ): OperationResult {
         // stored canonically (release 1.3.2): "08:05:00" is kept as "08:05", times with seconds as "HH:MM:SS"
         @Suppress("NAME_SHADOWING") val startTime = TrackerCalculations.canonicalTime(startTime)
         @Suppress("NAME_SHADOWING") val endTime = TrackerCalculations.canonicalTime(endTime)
-        // Validate date
+        // Validate date (a batch import takes over weekend and holiday bookings after the user confirmed them)
         val validation = TrackerCalculations.isValidWorkingDay(datum)
-        if (!validation.isValid) {
+        val anyDayOk = allowNonWorkingDay && try { kotlinx.datetime.LocalDate.parse(datum).toString() == datum } catch (e: Exception) { false }
+        if (!validation.isValid && !anyDayOk) {
             return OperationResult(error = validation.errorMessage)
         }
 
@@ -819,9 +879,10 @@ class TrackerRepository(private val storage: LocalStorage) {
         val sb = StringBuilder()
         sb.appendLine("Datum,Start,Ende,Pause (min),Remote (h),Gesamt (h)")
         for (entry in entries.sortedBy { it.datum }) {
-            // hours rounded to 2 decimals for the reader, decided on the exact seconds (TimeExact)
-            val remote = TimeExact.round2(TimeExact.entryRemoteSeconds(entry))
-            val total = TimeExact.round2(TimeExact.entryNetSeconds(entry))
+            // hours rounded to 2 decimals for the reader, decided on the exact seconds (TimeExact), always written
+            // with two decimals and a decimal point ("8.00", "4.26", "0.00"), like the desktop CSV
+            val remote = IndustrialTime.centiText(TimeExact.centiHours(TimeExact.entryRemoteSeconds(entry)), decimalComma = false)
+            val total = IndustrialTime.centiText(TimeExact.centiHours(TimeExact.entryNetSeconds(entry)), decimalComma = false)
             // break: whole minutes as before ("30"), with seconds as "M:SS" ("30:20"), like the desktop CSV
             sb.appendLine("${entry.datum},${entry.startTime},${entry.endTime},${IndustrialTime.pauseFieldText(entry.pauseMinutes)},$remote,$total")
         }

@@ -187,7 +187,7 @@ class SecondsEntryTest {
     fun csvAndBackupKeepTheStoredTimes() {
         val s = ok(add(march(), "08:06:17", "17:21:42", IndustrialTime.parsePauseMinutes("45:30")!!))
         val csv = repo.generateCsv(s, 2030, 3)
-        assertTrue(csv.lines().any { it == "$day,08:06:17,17:21:42,45:30,8.5,8.5" }, csv)
+        assertTrue(csv.lines().any { it == "$day,08:06:17,17:21:42,45:30,8.50,8.50" }, csv)
         val restored = repo.deserializeState(repo.serializeState(s))
         assertEquals("08:06:17", restored!!.dailyRecords[day]!!.single().startTime)
         assertNull(repo.restoreState(repo.serializeState(s)).error)

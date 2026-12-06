@@ -1,0 +1,192 @@
+{
+ "batches": [
+  {
+   "reports": [
+    {
+     "checks": [],
+     "errors": [
+      "period_multi_month"
+     ],
+     "filename": "Zeitnachweis_2026-06_07.pdf",
+     "key": "2026-06",
+     "status": "error",
+     "summary": "21|21|170.50|66.50",
+     "warnings": []
+    },
+    {
+     "checks": [
+      "2026-07-21|INCOMPLETE_BOOKING|red",
+      "2026-07-21|SYSTEM_MESSAGE|red",
+      "2026-07-22|LONG_GAP|yellow"
+     ],
+     "errors": [],
+     "filename": "Zeitnachweis_2026-07.pdf",
+     "key": "2026-07",
+     "status": "warning",
+     "summary": "23|25|185.00|74.00",
+     "warnings": [
+      "non_working_day|2026-07-11",
+      "long_day|2026-07-15"
+     ]
+    },
+    {
+     "checks": [
+      "2026-08-12|INCOMPLETE_BOOKING|red",
+      "2026-08-12|SYSTEM_MESSAGE|red"
+     ],
+     "errors": [
+      "overlaps_existing|2026-08-04"
+     ],
+     "filename": "TimeStatement_2026-08.pdf",
+     "key": "2026-08",
+     "status": "error",
+     "summary": "20|20|162.50|74.50",
+     "warnings": []
+    },
+    {
+     "checks": [],
+     "errors": [],
+     "filename": "Zeitnachweis_2026-09_alt.pdf",
+     "key": "2026-09",
+     "status": "warning",
+     "summary": "11|11|89.00|33.00",
+     "warnings": [
+      "has_manual_entries"
+     ]
+    },
+    {
+     "checks": [],
+     "errors": [
+      "parse_failed"
+     ],
+     "filename": "Notiz.pdf",
+     "key": null,
+     "status": "error",
+     "summary": null,
+     "warnings": []
+    }
+   ],
+   "results": [
+    "2026-07|imported|non_working_day,long_day|25",
+    "2026-09|imported|has_manual_entries|12"
+   ]
+  },
+  {
+   "reports": [
+    {
+     "checks": [],
+     "errors": [],
+     "filename": "Zeitnachweis_2026-09_neu.pdf",
+     "key": "2026-09",
+     "status": "warning",
+     "summary": "22|22|178.75|66.75",
+     "warnings": [
+      "replaces_history"
+     ]
+    },
+    {
+     "checks": [],
+     "errors": [],
+     "filename": "Zeitnachweis_20261001.pdf",
+     "key": "2026-10",
+     "status": "warning",
+     "summary": "22|22|178.00|74.00",
+     "warnings": [
+      "period_from_filename"
+     ]
+    }
+   ],
+   "results": [
+    "2026-09|imported|replaces_history|22",
+    "2026-10|imported||22"
+   ]
+  }
+ ],
+ "checks": {
+  "2026-07": [
+   "2026-07-21|INCOMPLETE_BOOKING|red",
+   "2026-07-21|SYSTEM_MESSAGE|red",
+   "2026-07-22|LONG_GAP|yellow"
+  ],
+  "2026-09": [],
+  "2026-10": []
+ },
+ "entries": [
+  "2026-07-01|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-07-02|08:00|16:30|30.00|800|800|remote|pdf_import",
+  "2026-07-03|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-07-06|08:00|17:00|30.00|850|850|remote|pdf_import",
+  "2026-07-07|07:30|12:00|0.00|0|450|office|pdf_import",
+  "2026-07-07|12:45|17:00|0.00|0|425|office|pdf_import",
+  "2026-07-08|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-07-09|08:00|16:30|30.00|800|800|remote|pdf_import",
+  "2026-07-10|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-07-11|09:00|12:00|0.00|0|300|office|pdf_import",
+  "2026-07-13|08:00|17:00|30.00|850|850|remote|pdf_import",
+  "2026-07-14|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-07-15|07:00|18:30|45.00|0|1075|office|pdf_import",
+  "2026-07-16|08:00|16:30|30.00|800|800|remote|pdf_import",
+  "2026-07-17|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-07-20|08:00|17:00|30.00|850|850|remote|pdf_import",
+  "2026-07-22|07:00|11:00|0.00|0|400|office|pdf_import",
+  "2026-07-22|13:00|17:30|0.00|0|450|office|pdf_import",
+  "2026-07-23|08:00|16:30|30.00|800|800|remote|pdf_import",
+  "2026-07-24|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-07-27|08:00|17:00|30.00|850|850|remote|pdf_import",
+  "2026-07-28|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-07-29|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-07-30|08:00|16:30|30.00|800|800|remote|pdf_import",
+  "2026-07-31|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-08-04|09:00|13:00|0.00|400|400|remote|manual",
+  "2026-09-01|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-09-02|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-09-03|08:00|17:15|30.00|875|875|remote|pdf_import",
+  "2026-09-04|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-09-07|08:00|17:00|30.00|850|850|remote|pdf_import",
+  "2026-09-08|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-09-09|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-09-10|08:00|16:30|30.00|800|800|remote|pdf_import",
+  "2026-09-11|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-09-14|08:00|17:00|30.00|850|850|remote|pdf_import",
+  "2026-09-15|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-09-16|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-09-17|08:00|16:30|30.00|800|800|remote|pdf_import",
+  "2026-09-18|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-09-21|08:00|17:00|30.00|850|850|remote|pdf_import",
+  "2026-09-22|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-09-23|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-09-24|08:00|16:30|30.00|800|800|remote|pdf_import",
+  "2026-09-25|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-09-28|08:00|17:00|30.00|850|850|remote|pdf_import",
+  "2026-09-29|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-09-30|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-10-01|08:00|16:30|30.00|800|800|remote|pdf_import",
+  "2026-10-02|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-10-05|08:00|17:00|30.00|850|850|remote|pdf_import",
+  "2026-10-06|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-10-07|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-10-08|08:00|16:30|30.00|800|800|remote|pdf_import",
+  "2026-10-09|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-10-12|08:00|17:00|30.00|850|850|remote|pdf_import",
+  "2026-10-13|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-10-14|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-10-15|08:00|16:30|30.00|800|800|remote|pdf_import",
+  "2026-10-16|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-10-19|08:00|17:00|30.00|850|850|remote|pdf_import",
+  "2026-10-20|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-10-21|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-10-22|08:00|16:30|30.00|800|800|remote|pdf_import",
+  "2026-10-23|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-10-26|08:00|17:00|30.00|850|850|remote|pdf_import",
+  "2026-10-27|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-10-28|08:00|16:30|30.00|0|800|office|pdf_import",
+  "2026-10-29|08:00|16:30|30.00|800|800|remote|pdf_import",
+  "2026-10-30|08:00|16:30|30.00|0|800|office|pdf_import"
+ ],
+ "flex": "2026-10|14.25|0.75|15.00|2026-10-31",
+ "trend": [
+  "2026-7|10.00|2.50|12.50",
+  "2026-9|11.50|2.75|14.25",
+  "2026-10|14.25|0.75|15.00"
+ ]
+}

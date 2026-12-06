@@ -1,0 +1,44 @@
+Zeitnachweis (Beispiel, erfundene Daten)
+vom 01.07.2026 bis 31.07.2026
+Stichtag 31.07.2026
+
+01 MI  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+02 DO  Zeitbuchungen : Remote Work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+03 FR  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+04 SA
+05 SO
+06 MO  Zeitbuchungen : Remote Work  08:00  17:00  9,00  8,00  8,50  0,50  0,00
+07 DI  Zeitbuchungen : Anwesend  07:30  12:00  4,50  8,00  8,75  0,75  0,00
+     Zeitbuchungen : Anwesend  12:45  17:00  4,25
+08 MI  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+09 DO  Zeitbuchungen : Remote Work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+10 FR  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+11 SA  Zeitbuchungen : Anwesend  09:00  12:00  3,00  0,00  3,00  3,00  0,00
+12 SO
+13 MO  Zeitbuchungen : Remote Work  08:00  17:00  9,00  8,00  8,50  0,50  0,00
+14 DI  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+15 MI  Zeitbuchungen : Anwesend  07:00  18:30  11,50  8,00  10,75  2,75  0,00
+16 DO  Zeitbuchungen : Remote Work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+17 FR  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+18 SA
+19 SO
+20 MO  Zeitbuchungen : Remote Work  08:00  17:00  9,00  8,00  8,50  0,50  0,00
+21 DI  Zeitbuchungen : Anwesend  08:05  :  0,00  8,00  0,00  8,00-  0,00
+22 MI  Zeitbuchungen : Anwesend  07:00  11:00  4,00  8,00  8,50  0,50  0,00
+     Zeitbuchungen : Anwesend  13:00  17:30  4,50
+23 DO  Zeitbuchungen : Remote Work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+24 FR  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+25 SA
+26 SO
+27 MO  Zeitbuchungen : Remote Work  08:00  17:00  9,00  8,00  8,50  0,50  0,00
+28 DI  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+29 MI  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+30 DO  Zeitbuchungen : Remote Work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+31 FR  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+
+GLZ-Saldo Vorperiode  10,00
+GLZ-Saldo akt. Periode  2,50
+GLZ-Saldo Gesamt  12,50
+
+Meldungen
+21.07.2026 Gehen kann nicht abgegrenzt werden

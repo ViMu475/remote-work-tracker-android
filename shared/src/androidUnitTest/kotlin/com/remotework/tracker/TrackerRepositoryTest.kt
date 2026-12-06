@@ -603,8 +603,8 @@ class TrackerRepositoryTest {
         val s = october2025().add("2025-10-07").add("2025-10-06", remote = 4.0)
         val lines = repo.generateCsv(s, 2025, 10).trim().lines()
         assertEquals("Datum,Start,Ende,Pause (min),Remote (h),Gesamt (h)", lines[0])
-        assertEquals("2025-10-06,08:00,16:30,30,4.0,8.0", lines[1])
-        assertEquals("2025-10-07,08:00,16:30,30,8.0,8.0", lines[2])
+        assertEquals("2025-10-06,08:00,16:30,30,4.00,8.00", lines[1])
+        assertEquals("2025-10-07,08:00,16:30,30,8.00,8.00", lines[2])
         assertEquals(3, lines.size)
     }
 
@@ -617,10 +617,10 @@ class TrackerRepositoryTest {
             .add("2025-10-08", pause = 45.5)
             .add("2025-10-09", pause = 0.0)
         val lines = repo.generateCsv(s, 2025, 10).trim().lines()
-        assertEquals("2025-10-06,08:00:10,16:30:30,30:20,8.0,8.0", lines[1])
-        assertEquals("2025-10-07,08:00,16:30,29:59,8.0,8.0", lines[2])
+        assertEquals("2025-10-06,08:00:10,16:30:30,30:20,8.00,8.00", lines[1])
+        assertEquals("2025-10-07,08:00,16:30,29:59,8.00,8.00", lines[2])
         assertEquals("2025-10-08,08:00,16:30,45:30,7.74,7.74", lines[3])
-        assertEquals("2025-10-09,08:00,16:30,0,8.5,8.5", lines[4])
+        assertEquals("2025-10-09,08:00,16:30,0,8.50,8.50", lines[4])
     }
 
     @Test
@@ -629,7 +629,7 @@ class TrackerRepositoryTest {
         val s = october2025().add("2025-10-08", end = "16:20").add("2025-10-09", end = "16:20", remote = 0.0)
         val lines = repo.generateCsv(s, 2025, 10).trim().lines()
         assertEquals("2025-10-08,08:00,16:20,30,7.83,7.83", lines[1])
-        assertEquals("2025-10-09,08:00,16:20,30,0.0,7.83", lines[2])
+        assertEquals("2025-10-09,08:00,16:20,30,0.00,7.83", lines[2])
     }
 
     @Test

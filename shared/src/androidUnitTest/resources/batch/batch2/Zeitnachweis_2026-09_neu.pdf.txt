@@ -1,0 +1,38 @@
+Zeitnachweis (Beispiel, erfundene Daten)
+vom 01.09.2026 bis 30.09.2026
+Stichtag 30.09.2026
+
+01 DI  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+02 MI  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+03 DO  Zeitbuchungen : Remote Work  08:00  17:15  9,25  8,00  8,50  0,50  0,00
+04 FR  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+05 SA
+06 SO
+07 MO  Zeitbuchungen : Remote Work  08:00  17:00  9,00  8,00  8,50  0,50  0,00
+08 DI  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+09 MI  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+10 DO  Zeitbuchungen : Remote Work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+11 FR  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+12 SA
+13 SO
+14 MO  Zeitbuchungen : Remote Work  08:00  17:00  9,00  8,00  8,50  0,50  0,00
+15 DI  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+16 MI  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+17 DO  Zeitbuchungen : Remote Work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+18 FR  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+19 SA
+20 SO
+21 MO  Zeitbuchungen : Remote Work  08:00  17:00  9,00  8,00  8,50  0,50  0,00
+22 DI  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+23 MI  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+24 DO  Zeitbuchungen : Remote Work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+25 FR  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+26 SA
+27 SO
+28 MO  Zeitbuchungen : Remote Work  08:00  17:00  9,00  8,00  8,50  0,50  0,00
+29 DI  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+30 MI  Zeitbuchungen : Anwesend  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+
+GLZ-Saldo Vorperiode  11,50
+GLZ-Saldo akt. Periode  2,75
+GLZ-Saldo Gesamt  14,25

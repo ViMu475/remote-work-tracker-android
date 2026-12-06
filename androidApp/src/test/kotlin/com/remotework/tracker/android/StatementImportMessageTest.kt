@@ -51,8 +51,17 @@ class StatementImportMessageTest {
 
     @Test
     fun aRejectedMonthIsNamedInEnglish() {
-        assertEquals("Month not taken over: own entries differ from the statement (1 Errors)\n$clash",
+        // 1.3.5: the day text is in English too (it was German before)
+        val clashEn = "2026-03-16: Own entry 08:00-12:00 differs from the statement 09:00-15:00 – month not taken over, please check"
+        assertEquals("Month not taken over: own entries differ from the statement (1 Errors)\n$clashEn",
             statementImportMessage(StatementImportResult(state, 0, 0, listOf(clash), rejected = true), "en"))
+    }
+
+    @Test
+    fun anOwnEntryThatDiffersIsNamedInEnglish() {
+        val error = "2026-03-11: Eigener Eintrag 08:00-12:00 weicht vom Nachweis 08:00-17:00 ab – bitte prüfen"
+        assertEquals("3 Entries imported (3 Remote), 1 Errors\n2026-03-11: Own entry 08:00-12:00 differs from the statement 08:00-17:00 – please check",
+            statementImportMessage(result(3, 3, listOf(error)), "en"))
     }
 
     @Test

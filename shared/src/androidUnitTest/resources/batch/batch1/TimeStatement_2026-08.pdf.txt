@@ -1,0 +1,43 @@
+TimeStatement (example, invented data)
+from 01.08.2026 to 31.08.2026
+Key Date 31.08.2026
+
+01 SA
+02 SU
+03 MO  Time Postings : Remote Work  08:00  17:00  9,00  8,00  8,50  0,50  0,00
+04 TU  Time Postings : At work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+05 WE  Time Postings : At work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+06 TH  Time Postings : Remote Work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+07 FR  Time Postings : At work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+08 SA
+09 SU
+10 MO  Time Postings : Remote Work  08:00  17:00  9,00  8,00  8,50  0,50  0,00
+11 TU  Time Postings : At work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+12 WE  Time Postings : At work  08:13  :  0,00  8,00  0,00  8,00-  0,00
+13 TH  Time Postings : Remote Work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+14 FR  Time Postings : At work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+15 SA  Public holiday
+16 SU
+17 MO  Time Postings : Remote Work  08:00  17:00  9,00  8,00  8,50  0,50  0,00
+18 TU  Time Postings : At work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+19 WE  Time Postings : At work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+20 TH  Time Postings : Remote Work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+21 FR  Time Postings : At work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+22 SA
+23 SU
+24 MO  Time Postings : Remote Work  08:00  17:00  9,00  8,00  8,50  0,50  0,00
+25 TU  Time Postings : At work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+26 WE  Time Postings : At work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+27 TH  Time Postings : Remote Work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+28 FR  Time Postings : At work  08:00  16:30  8,50  8,00  8,00  0,00  0,00
+29 SA
+30 SU
+31 MO  Time Postings : Remote Work  08:00  17:00  9,00  8,00  8,50  0,50  0,00
+
+Monthly Overview for Key Date 31.08.2026
+Flex. Bal. Prev. Period  12,50
+Flextime Bal. Curr. Period  1,00-
+Flextime Balance Total  11,50
+
+Messages
+12.08.2026 Clock-out cannot be delimited

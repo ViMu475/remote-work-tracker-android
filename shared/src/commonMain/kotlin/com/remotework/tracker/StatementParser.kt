@@ -111,6 +111,13 @@ object SapTimeStatementParser {
         )
     }
 
+    /**
+     * Same as [parseFlexBalance] for a statement whose period is known from elsewhere (batch import: the header or
+     * the file name): the figures belong to [year]/[month], the credited days are read for that month.
+     */
+    fun parseFlexBalance(text: String, year: Int, month: Int): FlexBalance? =
+        parseFlexBalance(text)?.copy(year = year, month = month, credited = creditedDays(text, year, month))
+
     private val keyDatePatterns = listOf(
         Regex("""(?:Key\s+Date|Stichtag)\s+(\d{2})\.(\d{2})\.(\d{4})""", RegexOption.IGNORE_CASE),
         Regex("""(?:up\s+to\s+and\s+including|bis\s+einschlie(?:ß|ss)lich)\s+(\d{2})\.(\d{2})\.(\d{4})""", RegexOption.IGNORE_CASE)
@@ -187,6 +194,9 @@ object SapTimeStatementParser {
         val year = range.groupValues[2].toIntOrNull() ?: return null
         return parseDetailsFor(text, year, month)
     }
+
+    /** Same as [parseDetails] for a known statement period (batch import); null for an invalid month. */
+    fun parseDetails(text: String, year: Int, month: Int): StatementDetails? = parseDetailsFor(text, year, month)
 
     private class DayBuilder(val date: String) {
         var planned = 0.0
@@ -289,6 +299,10 @@ object SapTimeStatementParser {
 
         return parseWithDate(text, month, year)
     }
+
+    /** Same as [parse] for a known statement period (batch import: from the header or the file name). */
+    fun parse(text: String, year: Int, month: Int): List<ParsedWorkEntry> =
+        parseWithDate(text, month.toString().padStart(2, '0'), year.toString())
 
     private fun parseWithDate(text: String, month: String, year: String): List<ParsedWorkEntry> {
         val entries = mutableListOf<ParsedWorkEntry>()

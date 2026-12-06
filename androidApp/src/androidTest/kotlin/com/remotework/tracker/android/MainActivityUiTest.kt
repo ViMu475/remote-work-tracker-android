@@ -449,7 +449,8 @@ class MainActivityUiTest {
     fun dataActionsLiveInTheOverflowMenuOnOneLineEach() {
         launch(seededState())
         compose.onNodeWithTag("more_menu").performClick()
-        for (label in listOf("PDF importieren", "CSV exportieren", "PDF exportieren", "Backup erstellen", "Wiederherstellen", "Einstellungen", "Über die App")) {
+        for (label in listOf("PDF importieren", "Mehrere Nachweise importieren", "CSV exportieren", "PDF exportieren", "Backup erstellen",
+                "Wiederherstellen", "Einstellungen", "Über die App")) {
             compose.onNodeWithText(label).assertIsDisplayed()
         }
         // regression: "Wiederherstellen" used to wrap into two lines (checked on the text layout)

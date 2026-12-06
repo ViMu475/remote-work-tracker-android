@@ -337,6 +337,61 @@ internal val translations = mapOf(
         "flex_no_statement" to "Noch kein Zeitnachweis geladen",
         "theme" to "Darstellung",
         "theme_system" to "Wie das System",
+        "pdf_batch_import" to "Mehrere Nachweise importieren",
+        "batch_title" to "Mehrere Nachweise",
+        "batch_summary" to "%1\$d Dateien, %2\$d Monate, %3\$d Tage, %4\$d Fehler, %5\$d Warnungen",
+        "batch_status_ok" to "In Ordnung",
+        "batch_status_warning" to "Bitte prüfen (Warnung)",
+        "batch_status_error" to "Fehler: wird nicht importiert",
+        "batch_month_summary" to "%1\$d Tage, %2\$s h netto, %3\$s h remote",
+        "batch_findings" to "Nachweis-Prüfung: %d Befunde",
+        "batch_select" to "Importieren",
+        "batch_select_warning" to "Trotz Warnung importieren",
+        "batch_import_button" to "Ausgewählte Monate importieren (%d)",
+        "batch_result" to "%d Monate importiert",
+        "batch_rejected" to ", %d abgelehnt",
+        "batch_too_many_files" to "Höchstens 36 Dateien auf einmal",
+        "batch_too_many_months" to "Höchstens 120 Monate auf einmal",
+        "batch_no_month" to "Monat unbekannt",
+        "bi_not_pdf" to "keine PDF-Datei",
+        "bi_file_too_large" to "Datei zu groß (höchstens 10 MB)",
+        "bi_parse_failed" to "Nachweis nicht lesbar",
+        "bi_period_unknown" to "Monat nicht eindeutig erkannt",
+        "bi_period_multi_month" to "Nachweis über mehrere Monate",
+        "bi_no_sessions" to "keine Buchungen",
+        "bi_too_many_sessions" to "zu viele Buchungen",
+        "bi_future_month" to "Monat liegt in der Zukunft",
+        "bi_future_date" to "Datum in der Zukunft",
+        "bi_invalid_date" to "ungültiges Datum",
+        "bi_date_outside_month" to "Datum außerhalb des Monats",
+        "bi_invalid_time" to "ungültige Uhrzeit",
+        "bi_end_not_after_start" to "Ende nicht nach Beginn",
+        "bi_overlap" to "Buchungen überschneiden sich",
+        "bi_duplicate_month" to "mehrere Dateien für denselben Monat",
+        "bi_overlaps_existing" to "Überschneidung mit einem eigenen Eintrag",
+        "bi_invalid_quote" to "ungültige Quote",
+        "bi_period_from_filename" to "Monat nur aus dem Dateinamen erkannt",
+        "bi_non_working_day" to "Buchung an Wochenende/Feiertag",
+        "bi_long_day" to "mehr als 10 Stunden netto",
+        "bi_replaces_history" to "Monat ist schon in der Historie (sie bleibt unverändert)",
+        "bi_has_manual_entries" to "eigene Einträge des Monats bleiben erhalten",
+        "bi_needs_confirmation" to "Bestätigung nötig",
+        "imp_own_differs" to "Eigener Eintrag %1\$s weicht vom Nachweis %2\$s ab – bitte prüfen",
+        "imp_own_differs_month" to "Eigener Eintrag %1\$s weicht vom Nachweis %2\$s ab – Monat nicht übernommen, bitte prüfen",
+        "err_overlap" to "Zeitüberlappung erkannt! %s überschneidet sich.",
+        "err_holiday" to "Arbeitszeitprotokollierung an einem Feiertag ist nicht zulässig.",
+        "err_sunday" to "Arbeitszeitprotokollierung an Sonntagen ist nicht zulässig.",
+        "err_saturday" to "Arbeitszeitprotokollierung an Samstagen ist nur bei genehmigter Mehrarbeit erlaubt.",
+        "err_date_format" to "Ungültiges Datumsformat.",
+        "err_time" to "Ungültige Zeitangabe!",
+        "err_pause" to "Ungültige Pause!",
+        "err_location" to "Ungültiger Arbeitsort",
+        "err_remote" to "Ungültige Remote-Stunden!",
+        "err_remote_missing" to "Remote-Stunden fehlen (gemischter Tag)",
+        "err_remote_over" to "Remote-Stunden (%1\$s h) > Netto (%2\$s h)",
+        "pdf_error" to "PDF Fehler: %s",
+        "pdf_too_large" to "PDF Fehler: Datei zu groß",
+        "pdf_no_work_entries" to "Keine Arbeitszeit-Einträge gefunden",
         "theme_light" to "Hell"
     ),
     "en" to mapOf(
@@ -610,6 +665,61 @@ internal val translations = mapOf(
         "flex_no_statement" to "No time statement loaded yet",
         "theme" to "Appearance",
         "theme_system" to "Like the system",
+        "pdf_batch_import" to "Import several statements",
+        "batch_title" to "Several statements",
+        "batch_summary" to "%1\$d files, %2\$d months, %3\$d days, %4\$d errors, %5\$d warnings",
+        "batch_status_ok" to "OK",
+        "batch_status_warning" to "Please check (warning)",
+        "batch_status_error" to "Error: not imported",
+        "batch_month_summary" to "%1\$d days, %2\$s h net, %3\$s h remote",
+        "batch_findings" to "Statement check: %d findings",
+        "batch_select" to "Import",
+        "batch_select_warning" to "Import despite the warning",
+        "batch_import_button" to "Import selected months (%d)",
+        "batch_result" to "%d months imported",
+        "batch_rejected" to ", %d rejected",
+        "batch_too_many_files" to "At most 36 files at once",
+        "batch_too_many_months" to "At most 120 months at once",
+        "batch_no_month" to "Month unknown",
+        "bi_not_pdf" to "not a PDF file",
+        "bi_file_too_large" to "file too large (at most 10 MB)",
+        "bi_parse_failed" to "statement not readable",
+        "bi_period_unknown" to "month not clearly recognised",
+        "bi_period_multi_month" to "statement covers several months",
+        "bi_no_sessions" to "no bookings",
+        "bi_too_many_sessions" to "too many bookings",
+        "bi_future_month" to "month is in the future",
+        "bi_future_date" to "date in the future",
+        "bi_invalid_date" to "invalid date",
+        "bi_date_outside_month" to "date outside the month",
+        "bi_invalid_time" to "invalid time",
+        "bi_end_not_after_start" to "end not after start",
+        "bi_overlap" to "bookings overlap",
+        "bi_duplicate_month" to "several files for the same month",
+        "bi_overlaps_existing" to "overlaps an own entry",
+        "bi_invalid_quote" to "invalid quota",
+        "bi_period_from_filename" to "month taken from the file name only",
+        "bi_non_working_day" to "booking on a weekend/holiday",
+        "bi_long_day" to "more than 10 hours net",
+        "bi_replaces_history" to "month is already in the history (it stays unchanged)",
+        "bi_has_manual_entries" to "own entries of the month stay",
+        "bi_needs_confirmation" to "confirmation needed",
+        "imp_own_differs" to "Own entry %1\$s differs from the statement %2\$s – please check",
+        "imp_own_differs_month" to "Own entry %1\$s differs from the statement %2\$s – month not taken over, please check",
+        "err_overlap" to "Time overlap! %s overlaps.",
+        "err_holiday" to "Logging working time on a public holiday is not allowed.",
+        "err_sunday" to "Logging working time on Sundays is not allowed.",
+        "err_saturday" to "Logging working time on Saturdays is only allowed with approved overtime.",
+        "err_date_format" to "Invalid date format.",
+        "err_time" to "Invalid time!",
+        "err_pause" to "Invalid break!",
+        "err_location" to "Invalid work location",
+        "err_remote" to "Invalid remote hours!",
+        "err_remote_missing" to "Remote hours missing (mixed day)",
+        "err_remote_over" to "Remote hours (%1\$s h) > net (%2\$s h)",
+        "pdf_error" to "PDF error: %s",
+        "pdf_too_large" to "PDF error: file too large",
+        "pdf_no_work_entries" to "No work time entries found",
         "theme_light" to "Light"
     )
 )
@@ -667,7 +777,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun largeFont(): Boolean = LocalDensity.current.fontScale > 1.15f
 
-private val ButtonMinHeight = 48.dp
+internal val ButtonMinHeight = 48.dp
 
 @Composable
 private fun SectionTitle(text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
@@ -710,6 +820,8 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
     var pendingRestore by remember { mutableStateOf<TrackerState?>(null) }
     var showPdfResultDialog by remember { mutableStateOf(false) }
     var pdfParseResult by remember { mutableStateOf<PdfParseResult?>(null) }
+    var batchAnalysis by remember { mutableStateOf<BatchAnalysis?>(null) }
+    var batchFiles by remember { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
@@ -785,8 +897,30 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
                 if (result.entries.isNotEmpty() || result.findings.isNotEmpty()) {
                     showPdfResultDialog = true
                 } else {
-                    message = result.errors.firstOrNull() ?: t("no_entries_found", lang)
+                    message = result.errors.firstOrNull()?.let { localizeError(it, lang) } ?: t("no_entries_found", lang)
                 }
+            }
+        }
+    }
+
+    // Batch import: several statements at once (system picker with multiple selection). Every file is read and checked
+    // off the main thread; nothing is saved before the user confirmed the months in BatchImportDialog.
+    val batchLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        if (uris.size > StatementBatch.MAX_FILES) {
+            message = t("batch_too_many_files", lang)
+        } else if (uris.isNotEmpty()) {
+            scope.launch {
+                busy = true
+                val snapshot = state
+                val analysis = withContext(Dispatchers.IO) {
+                    val files = uris.map { pdfParser.readBatchFile(it) }
+                    StatementBatch.analyze(files, snapshot, TrackerCalculations.getCurrentDate())
+                }
+                busy = false
+                batchFiles = uris.size
+                batchAnalysis = analysis
             }
         }
     }
@@ -936,6 +1070,7 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
                                 )
                             }
                             Item(t("pdf_import", lang), "menu_pdf_import") { pdfLauncher.launch(arrayOf("application/pdf")) }
+                            Item(t("pdf_batch_import", lang), "menu_pdf_batch_import") { batchLauncher.launch(arrayOf("application/pdf")) }
                             Item(t("csv_export", lang), "menu_csv") { exportCsv() }
                             Item(t("pdf_report", lang), "menu_pdf_report") { exportPdf() }
                             Item(t("backup", lang), "menu_backup") { backup() }
@@ -1317,7 +1452,7 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
                     editingEntryId = null
                     null
                 } else {
-                    result.error ?: t("errors", lang)
+                    result.error?.let { localizeError(it, lang) } ?: t("errors", lang)
                 }
             }
         )
@@ -1355,6 +1490,25 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
         AboutDialog(lang, BuildConfig.VERSION_NAME, onMessage = { message = it }) { showAbout = false }
     }
 
+    batchAnalysis?.let { analysis ->
+        BatchImportDialog(
+            analysis = analysis,
+            files = batchFiles,
+            lang = lang,
+            onDismiss = { batchAnalysis = null },
+            onImport = { chosen, confirmed ->
+                // months in the order of their statement period, each completely or not at all; the newest balance wins
+                val result = repository.importBatch(state, chosen, confirmed, TrackerCalculations.getCurrentDate())
+                state = result.state
+                // show the newest imported month (as after a single import)
+                result.results.filter { it.imported }.mapNotNull { it.key }.maxOrNull()?.let { state = switchToMonthOf("$it-01", state) }
+                repository.saveState(state)
+                message = batchImportMessage(result, lang)
+                batchAnalysis = null
+            }
+        )
+    }
+
     val parseResult = pdfParseResult
     if (showPdfResultDialog && parseResult != null) {
         PdfImportDialog(
@@ -1387,13 +1541,13 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
 internal fun statementImportMessage(result: StatementImportResult, lang: String): String {
     val errors = result.errors
     if (result.rejected) {
-        return t("month_rejected", lang) + " (${errors.size} ${t("errors", lang)})\n" + errors.take(3).joinToString("\n") +
+        return t("month_rejected", lang) + " (${errors.size} ${t("errors", lang)})\n" + errors.take(3).joinToString("\n") { localizeError(it, lang) } +
             if (errors.size > 3) "\n…" else ""
     }
     return "${result.imported} ${t("entries_imported", lang)} (${result.remote} ${t("remote_count", lang)})" +
         (if (result.confirmed > 0) ", ${result.confirmed} ${t("own_confirmed", lang)}" else "") +
         if (errors.isNotEmpty()) {
-            ", ${errors.size} ${t("errors", lang)}\n" + errors.take(3).joinToString("\n") +
+            ", ${errors.size} ${t("errors", lang)}\n" + errors.take(3).joinToString("\n") { localizeError(it, lang) } +
                 if (errors.size > 3) "\n…" else ""
         } else ""
 }
@@ -1637,7 +1791,7 @@ fun PdfImportDialog(
                         color = MaterialTheme.status.warning
                     )
                     result.errors.forEach { error ->
-                        Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(localizeError(error, lang), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

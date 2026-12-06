@@ -2,13 +2,16 @@ package com.remotework.tracker.android
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.remotework.tracker.BatchFile
 import com.remotework.tracker.CheckFinding
 import com.remotework.tracker.FlexBalance
 import com.remotework.tracker.ParsedWorkEntry
 import com.remotework.tracker.SapTimeStatementParser
+import com.remotework.tracker.StatementBatch
 import com.remotework.tracker.StatementCheck
 import com.remotework.tracker.StatementDetails
 import java.io.InputStream
@@ -73,6 +76,39 @@ class PdfParser(private val context: Context) {
         }
 
         return PdfParseResult(entries, errors, flexBalance, details, findings)
+    }
+
+    /**
+     * One file of the batch import: its name, size and text (the checks are in [StatementBatch]). A file that is no
+     * PDF or larger than [StatementBatch.MAX_FILE_BYTES] is not read. Call from a background thread.
+     */
+    fun readBatchFile(uri: Uri): BatchFile {
+        var name = uri.lastPathSegment ?: "?"
+        var size: Long? = null
+        try {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 && !c.isNull(it) }?.let { name = c.getString(it) }
+                    c.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !c.isNull(it) }?.let { size = c.getLong(it) }
+                }
+            }
+        } catch (e: Exception) {
+            // name and size stay unknown; reading the file decides
+        }
+        val mime = try { context.contentResolver.getType(uri) } catch (e: Exception) { null }
+        val isPdf = mime == "application/pdf" || name.endsWith(".pdf", ignoreCase = true)
+        if (!isPdf || (size ?: 0L) > StatementBatch.MAX_FILE_BYTES) return BatchFile(name, null, size, isPdf)
+        return try {
+            PDFBoxResourceLoader.init(context)
+            val text = context.contentResolver.openInputStream(uri)?.use { stream ->
+                PDDocument.load(stream).use { doc -> PDFTextStripper().getText(doc) }
+            }
+            BatchFile(name, text, size, true, if (text == null) "no data" else null)
+        } catch (e: Exception) {
+            BatchFile(name, null, size, true, e.message)
+        } catch (e: OutOfMemoryError) {
+            BatchFile(name, null, size, true, "out of memory")
+        }
     }
 
     private fun parseWorkLine(line: String, defaultYear: String?): ParsedWorkEntry? {
