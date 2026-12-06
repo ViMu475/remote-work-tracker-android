@@ -12,10 +12,23 @@ private fun roundTo2(value: Double): String {
 
 object TrackerCalculations {
 
-    private val strictTime = Regex("""^([01]\d|2[0-3]):[0-5]\d$""")
+    private val strictTime = Regex("""^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$""")
 
-    /** Strict "HH:mm" (00:00 - 23:59). timeToMinutes() itself stays lenient. */
+    /**
+     * Strict "HH:mm" or "HH:mm:ss" (00:00 - 23:59:59, ASCII digits only; release 1.3.2). timeToMinutes() itself stays
+     * lenient and minute-based (statement import).
+     */
     fun isValidTime(value: String): Boolean = strictTime.matches(value)
+
+    /**
+     * The stored form of a valid time: without seconds when they are zero ("08:05:00" -> "08:05"), so older data, ids
+     * and exports stay unchanged; otherwise "HH:mm:ss". Anything that is not a valid time is returned unchanged.
+     */
+    fun canonicalTime(value: String): String =
+        if (isValidTime(value) && value.length == 8 && value.endsWith(":00")) value.substring(0, 5) else value
+
+    /** Seconds since midnight of an entry time ("HH:mm" or "HH:mm:ss"); 0 for anything else (like [timeToMinutes]). */
+    fun timeToSeconds(timeStr: String): Long = TimeExact.clockSeconds(timeStr) ?: 0L
 
     fun timeToMinutes(timeStr: String): Int {
         val parts = timeStr.split(":")
@@ -122,16 +135,17 @@ object TrackerCalculations {
         existingEntries: List<WorkEntry>,
         excludeId: String? = null
     ): String? {
-        val newStart = timeToMinutes(startTime)
-        var newEnd = timeToMinutes(endTime)
-        if (newEnd < newStart) newEnd += 24 * 60
+        // to the second (release 1.3.2): an end equal to the next start is fine, one second more is an overlap
+        val newStart = timeToSeconds(startTime)
+        var newEnd = timeToSeconds(endTime)
+        if (newEnd < newStart) newEnd += TimeExact.SECONDS_PER_DAY
 
         for (entry in existingEntries) {
             if (excludeId != null && entry.id == excludeId) continue
 
-            val existingStart = timeToMinutes(entry.startTime)
-            var existingEnd = timeToMinutes(entry.endTime)
-            if (existingEnd < existingStart) existingEnd += 24 * 60
+            val existingStart = timeToSeconds(entry.startTime)
+            var existingEnd = timeToSeconds(entry.endTime)
+            if (existingEnd < existingStart) existingEnd += TimeExact.SECONDS_PER_DAY
 
             val overlaps = (existingStart <= newStart && newStart < existingEnd) ||
                     (existingStart < newEnd && newEnd <= existingEnd) ||

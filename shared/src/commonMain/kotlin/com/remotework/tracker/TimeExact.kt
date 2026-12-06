@@ -44,16 +44,24 @@ object TimeExact {
     /** Sum of hour values in hours, added up in whole seconds (no float noise, no rounding). */
     fun sumHours(values: Iterable<Double>): Double = hours(sumSeconds(values))
 
-    /** Seconds since midnight of "H:MM" / "HH:MM", or null. */
+    private fun asciiNumber(part: String): Long? =
+        if (part.isEmpty() || part.length > 4 || part.any { it !in '0'..'9' }) null else part.toLong()
+
+    /**
+     * Seconds since midnight of a stored clock time "H:MM", "HH:MM" or "HH:MM:SS" (release 1.3.2), or null. Lenient on
+     * the hour (data of older versions), but only ASCII digits. Entering a time is checked strictly
+     * ([TrackerCalculations.isValidTime]).
+     */
     fun clockSeconds(text: String?): Long? {
         val parts = text?.trim()?.split(":") ?: return null
-        if (parts.size != 2) return null
-        val h = parts[0].toIntOrNull() ?: return null
-        val m = parts[1].toIntOrNull() ?: return null
-        return h * SECONDS_PER_HOUR + m * SECONDS_PER_MINUTE
+        if (parts.size != 2 && parts.size != 3) return null
+        val h = asciiNumber(parts[0]) ?: return null
+        val m = asciiNumber(parts[1]) ?: return null
+        val s = if (parts.size == 3) asciiNumber(parts[2]) ?: return null else 0L
+        return h * SECONDS_PER_HOUR + m * SECONDS_PER_MINUTE + s
     }
 
-    /** Booked seconds from [start] to [end] ("HH:MM"); an end before the start runs past midnight. */
+    /** Booked seconds from [start] to [end] ("HH:MM" or "HH:MM:SS"); an end before the start runs past midnight. */
     fun spanSeconds(start: String, end: String): Long {
         val s = clockSeconds(start) ?: 0L
         var e = clockSeconds(end) ?: 0L

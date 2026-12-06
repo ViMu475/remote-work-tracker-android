@@ -31,7 +31,7 @@ class RobustCalculationsTest {
 
     @Test
     fun invalidTimesNeverThrow() {
-        for (t in listOf("", ":", "abc", "24:00", "99:99", "-1:30", "8:5", "08:60", "08:00:00", " 08:00", "08:00 ", "٠٨:00", "08.00")) {
+        for (t in listOf("", ":", "abc", "24:00", "99:99", "-1:30", "8:5", "08:60", "08:00:60", "08:00:", " 08:00", "08:00 ", "٠٨:00", "08.00")) {
             TrackerCalculations.timeToMinutes(t)
             TrackerCalculations.calculateNetHours(t, "10:00", 0.0)
             TrackerCalculations.calculateNetHours("10:00", t, 0.0)

@@ -160,10 +160,10 @@ class StatementCheckUiTest {
     }
 
     @Test
-    fun versionIs131() {
+    fun versionIs132() {
         val gradle = File("build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 7"))
-        assertTrue(gradle.contains("versionName = \"1.3.1\""))
+        assertTrue(gradle.contains("versionCode = 8"))
+        assertTrue(gradle.contains("versionName = \"1.3.2\""))
     }
 
     /**
@@ -196,5 +196,33 @@ class StatementCheckUiTest {
         assertTrue(finderAt(size - q - 7, q))
         // the quiet zone stays white
         assertTrue((0 until size).all { !dark[0][it] && !dark[size - 1][it] && !dark[it][0] && !dark[it][size - 1] })
+    }
+
+    // --- regression: a flagged day card cut off its last line ("Checked") once the entry showed the decimal hours ----
+
+    private fun flaggedDaySource(): String {
+        val src = File("src/main/kotlin/com/remotework/tracker/android/StatementCheckUi.kt").readText()
+        val start = src.indexOf("internal fun FlaggedDay(")
+        assertTrue("FlaggedDay not found", start >= 0)
+        val end = src.indexOf("\n}\n", start)
+        return src.substring(start, end)
+    }
+
+    @Test
+    fun theFlaggedDayDoesNotMeasureItsContentByIntrinsics() {
+        // the decimal hours are a FlowRow; its intrinsic height is too low, so height(IntrinsicSize.Min) clipped the card
+        val body = flaggedDaySource()
+        assertFalse(body.contains("IntrinsicSize"))
+        assertFalse(body.contains("fillMaxHeight"))
+    }
+
+    @Test
+    fun theFlaggedDayStillDrawsItsColouredBarAndAllFindings() {
+        val body = flaggedDaySource()
+        assertTrue(body.contains("drawBehind"))
+        assertTrue(body.contains("drawRect(bar"))
+        assertTrue(body.contains("for (f in findings) FindingRow("))
+        // without findings the content is shown as it is (no bar)
+        assertTrue(body.contains("if (bar == null) { content(); return }"))
     }
 }

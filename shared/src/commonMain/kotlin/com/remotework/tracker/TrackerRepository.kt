@@ -416,6 +416,9 @@ class TrackerRepository(private val storage: LocalStorage) {
         source: String?,
         location: String? = null
     ): OperationResult {
+        // stored canonically (release 1.3.2): "08:05:00" is kept as "08:05", times with seconds as "HH:MM:SS"
+        @Suppress("NAME_SHADOWING") val startTime = TrackerCalculations.canonicalTime(startTime)
+        @Suppress("NAME_SHADOWING") val endTime = TrackerCalculations.canonicalTime(endTime)
         // Validate date
         val validation = TrackerCalculations.isValidWorkingDay(datum)
         if (!validation.isValid) {
@@ -906,6 +909,9 @@ class TrackerRepository(private val storage: LocalStorage) {
         remoteHours: Double?,
         location: String? = null
     ): OperationResult {
+        // stored canonically (release 1.3.2): "08:05:00" is kept as "08:05", times with seconds as "HH:MM:SS"
+        @Suppress("NAME_SHADOWING") val startTime = TrackerCalculations.canonicalTime(startTime)
+        @Suppress("NAME_SHADOWING") val endTime = TrackerCalculations.canonicalTime(endTime)
         // Validate date
         val validation = TrackerCalculations.isValidWorkingDay(datum)
         if (!validation.isValid) {

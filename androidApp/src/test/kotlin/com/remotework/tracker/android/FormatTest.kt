@@ -39,7 +39,10 @@ class FormatTest {
         assertTrue(isValidIsoDate("2025-10-06"))
         assertFalse(isValidIsoDate("2025-13-45"))
         assertFalse(isValidIsoDate("06.10.2025"))
-        assertTrue(isValidTime("08:00")); assertTrue(isValidTime("8:30")); assertTrue(isValidTime("23:59"))
+        assertTrue(isValidTime("08:00")); assertTrue(isValidTime(" 08:30 ")); assertTrue(isValidTime("23:59"))
+        assertTrue(isValidTime("08:06:17")); assertTrue(isValidTime("23:59:59"))
         assertFalse(isValidTime("24:00")); assertFalse(isValidTime("99:99")); assertFalse(isValidTime("0800"))
+        // release 1.3.2: strict like the shared check (the entry was rejected on saving anyway)
+        assertFalse(isValidTime("8:30")); assertFalse(isValidTime("12:00:60")); assertFalse(isValidTime("12:00:"))
     }
 }

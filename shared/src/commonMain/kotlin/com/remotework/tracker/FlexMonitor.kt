@@ -57,15 +57,8 @@ object FlexMonitor {
 
     private fun hours(v: Double?): Double? = v?.takeIf { it.isFinite() }
 
-    private val clock = Regex("""^(\d{1,2}):(\d{2})$""")
-
-    private fun minutesOf(text: String?): Int? {
-        val m = clock.matchEntire(text?.trim() ?: return null) ?: return null
-        return m.groupValues[1].toInt() * 60 + m.groupValues[2].toInt()
-    }
-
-    private fun clockOf(minutes: Int): String =
-        "${(minutes / 60).toString().padStart(2, '0')}:${(minutes % 60).toString().padStart(2, '0')}"
+    /** Seconds since midnight of "H:MM", "HH:MM" or "HH:MM:SS" (release 1.3.2), or null. */
+    private fun secondsOf(text: String?): Long? = TimeExact.clockSeconds(text)
 
     private fun lastDayOf(year: Int, month: Int): LocalDate =
         LocalDate(year, month, 1).plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY)
@@ -160,20 +153,21 @@ object FlexMonitor {
      * (same rule as the desktop app). The result is the last full minute whose net time does not exceed that.
      */
     fun latestEndSeconds(start: String, netSeconds: Long): String? {
-        val begin = minutesOf(start) ?: return null
+        val begin = secondsOf(start) ?: return null
         val limitMinutes = TimeExact.floorDiv(maxOf(0L, netSeconds) + TimeExact.HALF_CENT_SECONDS, TimeExact.SECONDS_PER_MINUTE)
         var gross = 0
         for (minutes in 0..16 * 60) {                       // the net time never decreases with a longer day
             if (minutes - TrackerCalculations.statementBreakMinutes(minutes) > limitMinutes) break
             gross = minutes
         }
-        return clockOf(minOf(begin + gross, LATEST_END))
+        // a start with seconds keeps them ("08:00:30" + 8 h 30 min = "16:30:30"); without seconds "HH:MM" as before
+        return IndustrialTime.clockText(minOf(begin + gross * TimeExact.SECONDS_PER_MINUTE, LATEST_END * TimeExact.SECONDS_PER_MINUTE))
     }
 
     private fun usualStart(byDay: Map<LocalDate, List<WorkEntry>>, perDay: Double, before: LocalDate): String {
         val worked = byDay.entries.filter { (d, e) -> d < before && Flextime.targetHours(d, perDay) > 0 && net(e) > 0L }.sortedBy { it.key }
-        val starts = worked.takeLast(AVERAGE_DAYS).mapNotNull { (_, entries) -> entries.mapNotNull { minutesOf(it.startTime) }.minOrNull() }.sorted()
-        return if (starts.isNotEmpty()) clockOf(starts[starts.size / 2]) else DEFAULT_START
+        val starts = worked.takeLast(AVERAGE_DAYS).mapNotNull { (_, entries) -> entries.mapNotNull { secondsOf(it.startTime) }.minOrNull() }.sorted()
+        return if (starts.isNotEmpty()) IndustrialTime.clockText(starts[starts.size / 2]) else DEFAULT_START
     }
 
     /** The month before [today] when it ended above the limit (the "previous period" of this month's statement or its own point). */

@@ -113,6 +113,18 @@ internal val translations = mapOf(
         "end_label" to "Ende (HH:MM)",
         "pause_label" to "Pause (Minuten)",
         "remote_label" to "Davon remote (h)",
+        "time_seconds_hint" to "Sekunden optional: HH:MM:SS",
+        "pause_hint" to "Minuten (45) oder MM:SS (45:30)",
+        "remote_hint" to "Stunden (4,25) oder H:MM:SS (4:15:18)",
+        "pause_word" to "Pause",
+        "iz_label" to "IZ",
+        "iz_day_label" to "IZ Tag",
+        "iz_copy" to "Industriezeit %s kopieren",
+        "iz_copy_remote" to "Remote-Anteil %s kopieren",
+        "iz_copy_office" to "Büro-Anteil %s kopieren",
+        "iz_copied" to "%s kopiert",
+        "iz_desc" to "Industriezeit: Stunden mit 2 Nachkommastellen",
+        "iz_exact" to "exakt %s Stunden",
         "import_all" to "Alle importieren",
         "entries_found" to "Einträge gefunden:",
         "notes" to "Hinweise:",
@@ -374,6 +386,18 @@ internal val translations = mapOf(
         "end_label" to "End (HH:MM)",
         "pause_label" to "Pause (Minutes)",
         "remote_label" to "Remote part (h)",
+        "time_seconds_hint" to "Seconds optional: HH:MM:SS",
+        "pause_hint" to "Minutes (45) or MM:SS (45:30)",
+        "remote_hint" to "Hours (4.25) or H:MM:SS (4:15:18)",
+        "pause_word" to "Break",
+        "iz_label" to "dec",
+        "iz_day_label" to "dec day",
+        "iz_copy" to "Copy decimal hours %s",
+        "iz_copy_remote" to "Copy remote part %s",
+        "iz_copy_office" to "Copy office part %s",
+        "iz_copied" to "%s copied",
+        "iz_desc" to "Decimal hours: hours with 2 decimals",
+        "iz_exact" to "exactly %s hours",
         "import_all" to "Import All",
         "entries_found" to "Entries found:",
         "notes" to "Notes:",
@@ -848,9 +872,9 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
         editDatum = entry.datum
         editStart = entry.startTime
         editEnd = entry.endTime
-        editPause = minutesText(entry.pauseMinutes)
+        editPause = IndustrialTime.pauseFieldText(entry.pauseMinutes)
         editLocation = WorkLocations.of(entry)
-        editRemote = if (editLocation == WorkLocations.MIXED) entry.remoteStundenHeute.toString() else ""
+        editRemote = if (editLocation == WorkLocations.MIXED) IndustrialTime.remoteFieldText(entry.remoteStundenHeute) else ""
         showAddDialog = true
     }
 
@@ -1044,7 +1068,7 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
                         if (currentMonthEntries.isEmpty()) EmptyState(lang, onAdd = { openNewEntryDialog() })
                     }
                     items(currentMonthEntries.take(OVERVIEW_ROWS), key = { "recent_${it.id}_${it.datum}" }) { entry ->
-                        RecentEntryRow(entry, lang) { startEdit(entry) }
+                        RecentEntryRow(entry, lang, state.dailyRecords[entry.datum] ?: listOf(entry)) { startEdit(entry) }
                     }
                 }
 
@@ -1064,6 +1088,7 @@ fun TrackerApp(repository: TrackerRepository, stateHolder: MutableState<TrackerS
                             WorkEntryCard(
                                 entry = entry,
                                 lang = lang,
+                                dayEntries = state.dailyRecords[entry.datum] ?: listOf(entry),
                                 findings = row.findings,
                                 acknowledged = acknowledged,
                                 onAck = ::acknowledge,
@@ -1796,7 +1821,9 @@ fun WorkEntryCard(
     onEdit: () -> Unit,
     findings: List<CheckFinding> = emptyList(),
     acknowledged: Set<String> = emptySet(),
-    onAck: (CheckFinding, Boolean) -> Unit = { _, _ -> }
+    onAck: (CheckFinding, Boolean) -> Unit = { _, _ -> },
+    /** All entries of the entry's day (for the IZ of the day, release 1.3.2). */
+    dayEntries: List<WorkEntry> = listOf(entry)
 ) {
     Card(modifier = Modifier.fillMaxWidth(), colors = appCardColors()) {
       FlaggedDay(findings, acknowledged, lang, onAck) {
@@ -1809,7 +1836,7 @@ fun WorkEntryCard(
         ) {
             Column(modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                 Text(fmtDate(entry.datum, lang), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("${entry.startTime} - ${entry.endTime}", style = MaterialTheme.typography.bodyMedium)
+                EntryTimeLine(entry, dayEntries, lang)
                 Text(
                     "${t("remote_count", lang)}: ${fmtL(entry.remoteStundenHeute, 2, lang)}h | ${t("net_hours", lang)}: ${fmtL(entry.totalStundenHeute, 2, lang)}h",
                     style = MaterialTheme.typography.bodySmall,
@@ -1942,7 +1969,6 @@ fun AddEntryDialog(
     LaunchedEffect(error) { if (error != null) scroll.animateScrollTo(0) }
 
     val next = KeyboardOptions(imeAction = ImeAction.Next)
-    val nextDecimal = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1987,13 +2013,14 @@ fun AddEntryDialog(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                Text(t("time_seconds_hint", lang), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     value = pause,
                     onValueChange = { pause = it; pauseInvalid = false; error = null },
                     label = { Text(t("pause_label", lang)) },
                     isError = pauseInvalid,
-                    supportingText = if (pauseInvalid) ({ Text(t("invalid_number", lang)) }) else null,
-                    keyboardOptions = nextDecimal,
+                    supportingText = { Text(if (pauseInvalid) t("invalid_number", lang) else t("pause_hint", lang)) },
+                    keyboardOptions = next,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -2024,13 +2051,13 @@ fun AddEntryDialog(
                         onValueChange = { remote = it; remoteInvalid = false; error = null },
                         label = { Text(t("remote_label", lang)) },
                         isError = remoteInvalid,
-                        supportingText = if (remoteInvalid) ({ Text(t("invalid_number", lang)) }) else null,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                        supportingText = { Text(if (remoteInvalid) t("invalid_number", lang) else t("remote_hint", lang)) },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("remote_hours")
                     )
                 }
-                val p = preview(datum, start, end, if (pause.isBlank()) 30.0 else parseDecimalOrNull(pause))
+                val p = preview(datum, start, end, if (pause.isBlank()) 30.0 else parsePauseOrNull(pause))
                 if (p != null) {
                     Text(
                         flexPreviewText(p, lang), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
@@ -2044,9 +2071,9 @@ fun AddEntryDialog(
             Button(
                 onClick = {
                     // field-wise validation; blank pause = 30 min, blank remote = whole day
-                    val pauseMinutes = if (pause.isBlank()) 30.0 else parseDecimalOrNull(pause)
+                    val pauseMinutes = if (pause.isBlank()) 30.0 else parsePauseOrNull(pause)
                     val mixed = location == WorkLocations.MIXED
-                    val remoteHours = if (!mixed || remote.isBlank()) null else parseDecimalOrNull(remote)
+                    val remoteHours = if (!mixed || remote.isBlank()) null else parseRemoteOrNull(remote)
                     datumInvalid = !isValidIsoDate(datum)
                     startInvalid = !isValidTime(start)
                     endInvalid = !isValidTime(end)
@@ -2080,8 +2107,8 @@ fun AddEntryDialog(
                 Button(
                     onClick = {
                         confirmOver = null
-                        val pauseMinutes = if (pause.isBlank()) 30.0 else parseDecimalOrNull(pause)
-                        val remoteHours = if (location != WorkLocations.MIXED || remote.isBlank()) null else parseDecimalOrNull(remote)
+                        val pauseMinutes = if (pause.isBlank()) 30.0 else parsePauseOrNull(pause)
+                        val remoteHours = if (location != WorkLocations.MIXED || remote.isBlank()) null else parseRemoteOrNull(remote)
                         if (pauseMinutes != null) error = onAdd(datum.trim(), start.trim(), end.trim(), pauseMinutes, remoteHours, location)
                     },
                     modifier = Modifier.heightIn(min = ButtonMinHeight).testTag("confirm_over")

@@ -24,8 +24,9 @@ import java.time.YearMonth
  *    Thursday of even ISO weeks remote, the other days at the office) with the month-end flextime 22 / 27 / 32 / 37 h, then the month
  *    is closed (it moves into the history and the flextime trend).
  *  - November 2030: the statement up to the key date Friday 22.11.2030 (37.00 + 4.50 = 41.50 h); nine days
- *    08:00-17:00 (8.50 h), six days 08:00-16:30 (8.00 h). The import of Thursday 21.11. was edited by hand (same
- *    times), so it shows "PDF Import · bearbeitet" and changes nothing.
+ *    08:00-17:00 (8.50 h), six days 08:00-16:30 (8.00 h). The imports of 20.-22.11. were made exact to the second by
+ *    hand (see [exactDays]: a mixed entry, an office day of 8:00:18, a day with a remote morning and an office
+ *    afternoon); each stays within 18 s of the statement's 8.00 h, so the flextime does not change.
  *  - Two findings of the statement check for November (red 19.11. "only morning", yellow 21.11. "break of 2.0 h").
  * "Today" is Monday 25.11.2030 (the emulator clock is set by tools/screenshots/android_feature_screenshots.sh).
  */
@@ -60,6 +61,22 @@ object DemoData {
         credited = novemberSessions().associate { it.datum to if (it.endTime == "17:00") 8.5 else 8.0 }
     )
 
+    private class Exact(val start: String, val end: String, val pause: Double, val location: String, val remote: Double? = null)
+
+    /**
+     * Wed 20.11.: one mixed entry, 3:31:12 of it remote (3.52 + 4.48 = 8.00 decimal hours).
+     * Thu 21.11.: office, to the second: 8:00:18 net = 8.01 decimal hours (18 s: still the statement's 8.00 h).
+     * Fri 22.11.: two entries, the morning remote, the afternoon at the office (4.24 + 3.76 = 8.00 decimal hours).
+     */
+    private val exactDays = linkedMapOf(
+        "$YEAR-11-20" to listOf(Exact("08:00", "16:30", 30.0, WorkLocations.MIXED, remote = 12672 / 3600.0)),
+        EDITED_DAY to listOf(Exact("07:41:27", "16:11:45", 30.0, WorkLocations.OFFICE)),
+        "$YEAR-11-22" to listOf(
+            Exact("07:52:14", "12:06:39", 0.0, WorkLocations.REMOTE),
+            Exact("12:36:39", "16:22:14", 0.0, WorkLocations.OFFICE)
+        )
+    )
+
     fun build(repository: TrackerRepository): TrackerState {
         var state = repository.recalculateMonthlyTotals(
             TrackerState(
@@ -79,9 +96,16 @@ object DemoData {
         val november = repository.importStatement(state, novemberSessions(), novemberBalance())
         check(november.errors.isEmpty()) { "demo import 11: ${november.errors}" }
         state = november.state
-        val edited = state.dailyRecords.getValue(EDITED_DAY).single()
-        state = repository.updateEntry(state, edited.id, EDITED_DAY, edited.startTime, edited.endTime, edited.pauseMinutes, null, WorkLocations.of(edited))
-            .state ?: error("demo edit failed")
+        // entries made exact by hand (release 1.3.2: times to the second), each day within 18 s of the 8.00 h the
+        // statement credited, so the flextime stays the same (same days and times as the desktop demo)
+        for ((day, entries) in exactDays) {
+            val imported = state.dailyRecords.getValue(day).single()
+            entries.forEachIndexed { i, e ->
+                val result = if (i == 0) repository.updateEntry(state, imported.id, day, e.start, e.end, e.pause, e.remote, e.location)
+                else repository.addWorkEntry(state, day, e.start, e.end, e.pause, e.remote, e.location)
+                state = result.state ?: error("demo entry $day failed: ${result.error}")
+            }
+        }
         // two invented findings of the statement check for the "Offene Punkte" of the overview (red 19.11., yellow 21.11.)
         state = state.copy(
             statementChecks = state.statementChecks + ("$YEAR-11" to MonthCheck(

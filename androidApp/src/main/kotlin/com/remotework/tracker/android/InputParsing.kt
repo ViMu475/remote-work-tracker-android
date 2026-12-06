@@ -14,6 +14,14 @@ internal fun parseDecimalOrNull(text: String): Double? {
     return trimmed.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
 }
 
+/**
+ * A typed break in minutes: "45", "45,5" (minutes) or "45:30" / "1:05:30" with seconds (release 1.3.2); null when invalid.
+ */
+internal fun parsePauseOrNull(text: String): Double? = com.remotework.tracker.IndustrialTime.parsePauseMinutes(text)
+
+/** Typed remote hours: "4,25" / "4.25" or "4:15" / "4:15:18" with seconds (release 1.3.2); null when invalid. */
+internal fun parseRemoteOrNull(text: String): Double? = com.remotework.tracker.IndustrialTime.parseRemoteHours(text)
+
 /** Fixed-locale number formatting so the display does not depend on the device locale. */
 internal fun fmt(value: Double, digits: Int): String = String.format(Locale.US, "%.${digits}f", value)
 

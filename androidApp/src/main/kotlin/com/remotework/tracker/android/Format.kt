@@ -41,9 +41,8 @@ internal fun quartersText(n: Int, lang: String): String =
 internal fun monthsOverText(n: Int, lang: String): String =
     "$n " + if (n == 1) t("report_month_over_one", lang) else t("report_months_over", lang)
 
-private val timePattern = Regex("""^([01]?\d|2[0-3]):[0-5]\d$""")
-
-internal fun isValidTime(text: String): Boolean = timePattern.matches(text.trim())
+/** "HH:MM" or "HH:MM:SS" (strict, ASCII digits; release 1.3.2: "8:00" is no longer taken, the entry would be rejected). */
+internal fun isValidTime(text: String): Boolean = com.remotework.tracker.TrackerCalculations.isValidTime(text.trim())
 
 internal fun isValidIsoDate(text: String): Boolean {
     if (!isoDate.matches(text.trim())) return false

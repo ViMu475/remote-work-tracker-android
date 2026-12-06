@@ -1,18 +1,12 @@
 package com.remotework.tracker.android
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
@@ -25,6 +19,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -156,13 +152,16 @@ internal fun FlaggedDay(
 ) {
     val bar = dayBarColor(findings, acknowledged)
     if (bar == null) { content(); return }
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        Box(Modifier.width(5.dp).fillMaxHeight().background(bar))
-        Column(Modifier.weight(1f)) {
-            content()
-            Column(Modifier.padding(start = 12.dp, end = 4.dp, bottom = 4.dp)) {
-                for (f in findings) FindingRow(f, f.key in acknowledged, lang, onAck)
-            }
+    // the bar is drawn behind the column: no intrinsic measurement, which a FlowRow in the content (the decimal
+    // hours of release 1.3.2) answers too low, so the card cut off its last line
+    Column(
+        Modifier.fillMaxWidth()
+            .drawBehind { drawRect(bar, size = Size(5.dp.toPx(), size.height)) }
+            .padding(start = 5.dp)
+    ) {
+        content()
+        Column(Modifier.padding(start = 12.dp, end = 4.dp, bottom = 4.dp)) {
+            for (f in findings) FindingRow(f, f.key in acknowledged, lang, onAck)
         }
     }
 }

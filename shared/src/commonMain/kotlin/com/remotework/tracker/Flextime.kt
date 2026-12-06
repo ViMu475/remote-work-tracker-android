@@ -206,17 +206,11 @@ object Flextime {
         return thursday.year to (thursday.dayOfYear - 1) / 7 + 1
     }
 
-    private val clock = Regex("""^(\d{1,2}):(\d{2})$""")
+    /** Seconds since midnight of an entry time "H:MM", "HH:MM" or "HH:MM:SS" (release 1.3.2), or null. */
+    private fun secondsOf(text: String?): Long? = TimeExact.clockSeconds(text)
 
-    private fun minutesOf(text: String?): Int? {
-        val m = clock.matchEntire(text?.trim() ?: return null) ?: return null
-        return m.groupValues[1].toInt() * 60 + m.groupValues[2].toInt()
-    }
-
-    private fun clockOf(minutes: Double): String {
-        val total = minutes.toInt()
-        return "${(total / 60).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}"
-    }
+    private fun clockOf(minutes: Long): String =
+        "${(minutes / 60).toString().padStart(2, '0')}:${(minutes % 60).toString().padStart(2, '0')}"
 
     private fun num(v: Double) = if (v.isFinite()) v else 0.0
 
@@ -249,20 +243,20 @@ object Flextime {
             val exactNet = mine.sumOf { TimeExact.entryNetSeconds(it) }
             val net = TimeExact.centiHours(exactNet) * CENTI_HOUR_SECONDS
             val remote = TimeExact.centiHours(mine.sumOf { TimeExact.entryRemoteSeconds(it) }) * CENTI_HOUR_SECONDS
-            val starts = mine.mapNotNull { minutesOf(it.startTime) }
-            val ends = mine.mapNotNull { minutesOf(it.endTime) }
+            val starts = mine.mapNotNull { secondsOf(it.startTime) }
+            val ends = mine.mapNotNull { secondsOf(it.endTime) }
             val soll = if (through != null && day <= through) targetSeconds(day, perDaySeconds) else 0L
             balance += net - soll
             val flags = ArrayList<DayFlag>()
             if (mine.isEmpty()) flags.add(DayFlag.NO_ENTRY)
             if (exactNet > TimeExact.seconds(LONG_DAY_HOURS)) flags.add(DayFlag.LONG_DAY)
-            if (starts.isNotEmpty() && starts.min() < EARLIEST_START) flags.add(DayFlag.EARLY)
-            if (ends.isNotEmpty() && ends.max() > LATEST_END) flags.add(DayFlag.LATE)
+            if (starts.isNotEmpty() && starts.min() < EARLIEST_START * TimeExact.SECONDS_PER_MINUTE) flags.add(DayFlag.EARLY)
+            if (ends.isNotEmpty() && ends.max() > LATEST_END * TimeExact.SECONDS_PER_MINUTE) flags.add(DayFlag.LATE)
             if (mine.isNotEmpty() && targetSeconds(day, perDaySeconds) == 0L) flags.add(DayFlag.NON_WORKING_DAY)
             rows.add(
                 DayRow(
                     datum = day.toString(), weekday = day.dayOfWeek.isoDayNumber, entries = mine.size,
-                    start = starts.minOrNull()?.let { clockOf(it.toDouble()) }, end = ends.maxOrNull()?.let { clockOf(it.toDouble()) },
+                    start = starts.minOrNull()?.let { IndustrialTime.clockText(it) }, end = ends.maxOrNull()?.let { IndustrialTime.clockText(it) },
                     net = r2(net), remote = r2(remote), soll = r2(soll), delta = r2(net - soll), balance = r2(balance), flags = flags
                 )
             )
@@ -285,8 +279,8 @@ object Flextime {
         val netTotal = rowSeconds.sumOf { it[0] }
         val remoteTotal = rowSeconds.sumOf { it[1] }
         val sollTotal = rowSeconds.sumOf { it[2] }
-        val startMinutes = worked.mapNotNull { minutesOf(it.start) }
-        val endMinutes = worked.mapNotNull { minutesOf(it.end) }
+        val startSeconds = worked.mapNotNull { secondsOf(it.start) }
+        val endSeconds = worked.mapNotNull { secondsOf(it.end) }
         val longestIdx = workedIdx.maxByOrNull { rowSeconds[it][0] }
         val deltaSeconds = netTotal - sollTotal
         val avgNetSeconds = if (workedIdx.isNotEmpty()) TimeExact.floorDiv(netTotal + workedIdx.size / 2, workedIdx.size.toLong()) else null
@@ -300,8 +294,9 @@ object Flextime {
             totals = MonthTotals(
                 daysWorked = worked.size, net = r2(netTotal), remote = r2(remoteTotal), soll = r2(sollTotal), deltaCalc = r2(deltaSeconds),
                 avgNet = if (workedIdx.isNotEmpty()) TimeExact.ratioHours(netTotal, workedIdx.size.toLong()) else null,  // mean of the day values, rounded once
-                avgStart = if (startMinutes.isNotEmpty()) clockOf(startMinutes.average()) else null,
-                avgEnd = if (endMinutes.isNotEmpty()) clockOf(endMinutes.average()) else null,
+                // mean to the whole minute, cut off (the same value as the mean of whole minutes for times without seconds)
+                avgStart = if (startSeconds.isNotEmpty()) clockOf(TimeExact.floorDiv(startSeconds.sum(), startSeconds.size * 60L)) else null,
+                avgEnd = if (endSeconds.isNotEmpty()) clockOf(TimeExact.floorDiv(endSeconds.sum(), endSeconds.size * 60L)) else null,
                 longest = longestIdx?.let { LongestDay(rows[it].datum, rows[it].net) },
                 longDays = rows.count { DayFlag.LONG_DAY in it.flags }, earlyDays = rows.count { DayFlag.EARLY in it.flags },
                 lateDays = rows.count { DayFlag.LATE in it.flags }, nonWorkingDays = rows.count { DayFlag.NON_WORKING_DAY in it.flags },

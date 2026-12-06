@@ -40,9 +40,15 @@ internal object ReportTexts {
     fun header(lang: String): List<String> = listOf("date", "start", "end", "pause", "remoteCol", "total").map { text(it, lang) }
 
     fun row(entry: WorkEntry, lang: String): List<String> = listOf(
-        date(entry.datum, lang), entry.startTime, entry.endTime, "${entry.pauseMinutes.toInt()} min",
+        date(entry.datum, lang), entry.startTime, entry.endTime, pauseCell(entry.pauseMinutes),
         "${fmtL(entry.remoteStundenHeute, 2, lang)}h", "${fmtL(entry.totalStundenHeute, 2, lang)}h"
     )
+
+    /** The break: "30 min" for whole minutes, "45:30 min" with seconds (release 1.3.2). */
+    fun pauseCell(pauseMinutes: Double): String {
+        val sec = com.remotework.tracker.TimeExact.minuteSeconds(pauseMinutes)
+        return if (sec % 60 == 0L) "${sec / 60} min" else "${sec / 60}:${(sec % 60).toString().padStart(2, '0')} min"
+    }
 
     /** 2030-11-04 → 04.11.2030 (German) or 04/11/2030 (English); anything else unchanged. */
     fun date(iso: String, lang: String): String {

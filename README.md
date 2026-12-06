@@ -8,9 +8,9 @@ The business logic lives in the Kotlin Multiplatform module `shared/`, the user 
 
 Fictional demo data (November 2030), made with `SHOT_LANG=en tools/screenshots/android_feature_screenshots.sh`.
 
-| Remote quota | Flextime monitor | Logging with a preview | Flextime trend |
-|---|---|---|---|
-| ![Month overview](screenshots/01-overview.png) | ![Flextime red above 40 hours, plan for the rest of the month](screenshots/02-flextime-monitor.png) | ![New entry with a live preview](screenshots/03-new-entry-with-preview.png) | ![Flextime trend with limits](screenshots/04-flextime-trend.png) |
+| Remote quota | Flextime monitor | Logging with a preview | Flextime trend | Decimal hours |
+|---|---|---|---|---|
+| ![Month overview](screenshots/01-overview.png) | ![Flextime red above 40 hours, plan for the rest of the month](screenshots/02-flextime-monitor.png) | ![New entry with a live preview](screenshots/03-new-entry-with-preview.png) | ![Flextime trend with limits](screenshots/04-flextime-trend.png) | ![Entry list with times to the second, decimal hours per day, the exact duration and the remote and office split of a mixed day](screenshots/05-entries-industrial-time.png) |
 
 ## Build the app
 
@@ -55,6 +55,7 @@ The instrumented test `RealStatementsInstrumentedTest` needs real statements tha
 ## Features
 
 - Daily work hours (date, start/end, break, remote hours), edit/delete, overlap detection
+- Times to the second (`HH:MM:SS`, break `MM:SS`, remote share `H:MM:SS`); every entry shows its decimal hours (industrial time), the exact duration and, on mixed days, the remote and office split; one tap copies a value
 - Dashboard: month and quarter quota, color-coded progress bar, multi-month selector
 - History of closed months, sorted, **red background** when the remote limit is exceeded, **final report** grouped by quarter with a rating
 - ArbZG break rules for manual entries, weekend blocking, Bavarian holidays 2025–2030

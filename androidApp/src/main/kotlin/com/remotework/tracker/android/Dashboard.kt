@@ -592,9 +592,9 @@ internal fun OpenPointCard(f: CheckFinding, lang: String, onAck: (CheckFinding, 
     }
 }
 
-/** A row of "Letzte Einträge": location icon, day and location, times, net hours. */
+/** A row of "Letzte Einträge": location icon, day and location, times with the IZ of the day, net hours. */
 @Composable
-internal fun RecentEntryRow(entry: WorkEntry, lang: String, onClick: () -> Unit) {
+internal fun RecentEntryRow(entry: WorkEntry, lang: String, dayEntries: List<WorkEntry> = listOf(entry), onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val location = WorkLocations.of(entry)
     val office = location == WorkLocations.OFFICE
@@ -627,7 +627,8 @@ internal fun RecentEntryRow(entry: WorkEntry, lang: String, onClick: () -> Unit)
                 "${dayLabel(entry.datum, lang)} · $label", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            Text("${entry.startTime}–${entry.endTime}", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            // times, IZ mark (tap copies) and exact duration; a mixed day shows its split in its own small line
+            EntryTimeLine(entry, dayEntries, lang, dash = "–", muted = true)
         }
         Column(horizontalAlignment = Alignment.End) {
             Text("${fmtL(entry.totalStundenHeute, 2, lang)} h", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

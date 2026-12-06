@@ -31,9 +31,10 @@ class TrackerCalculationsTest {
     // --- isValidTime ----------------------------------------------------------------------------
 
     @Test
-    fun isValidTime_acceptsOnlyStrictHhMm() {
-        for (ok in listOf("00:00", "08:05", "12:30", "23:59")) assertTrue(TrackerCalculations.isValidTime(ok), ok)
-        for (bad in listOf("", "8:05", "24:00", "23:60", "99:99", "ab:cd", "08:5", "08:05:00", " 08:05", "0805")) {
+    fun isValidTime_acceptsOnlyStrictHhMmWithOptionalSeconds() {
+        // release 1.3.2: seconds are allowed ("08:05:00", "23:59:59")
+        for (ok in listOf("00:00", "08:05", "12:30", "23:59", "08:05:00", "23:59:59")) assertTrue(TrackerCalculations.isValidTime(ok), ok)
+        for (bad in listOf("", "8:05", "24:00", "23:60", "99:99", "ab:cd", "08:5", "08:05:60", "08:05:", " 08:05", "0805")) {
             assertFalse(TrackerCalculations.isValidTime(bad), "expected invalid: '$bad'")
         }
     }
